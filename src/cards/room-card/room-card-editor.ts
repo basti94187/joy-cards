@@ -26,7 +26,8 @@ const SLOTS: Record<SlotName, SlotMeta> = {
     filter: { domain: ["binary_sensor", "cover", "media_player", "lock"] },
   },
   scenes: { title: "Szenen", icon: "mdi:palette", filter: { domain: "scene" } },
-  controls: { title: "Geräte (Leuchten daraus zählen im Überblick)", icon: "mdi:devices", filter: { domain: CONTROL_DOMAINS } },
+  lights: { title: "Leuchten (zählen auch im Überblick)", icon: "mdi:lightbulb-group", filter: { domain: ["light", "switch"] } },
+  controls: { title: "Geräte", icon: "mdi:devices", filter: { domain: CONTROL_DOMAINS } },
   sensors: { title: "Sensoren", icon: "mdi:motion-sensor", filter: { domain: "binary_sensor", device_class: STATUS_CLASSES } },
 };
 
@@ -54,11 +55,11 @@ const HELPERS: Record<string, string> = {
   name: "Leer lassen für den Namen des Bereichs.",
   navigation_path: "z. B. /dashboard-raeume/kueche. Leer lassen, dann gibt es keinen Link.",
   exclude: "Diese Entitäten erscheinen nirgends, auch nicht automatisch.",
-  lights_off_button: "Erscheint im eingeklappten Zustand, sobald eine Leuchte aus den Geräten an ist.",
+  lights_off_button: "Erscheint im eingeklappten Zustand, sobald eine der Leuchten an ist.",
 };
 
 /** Teile, deren selbst gewählte Entitäten eigene Einstellungen bekommen können */
-const WITH_OPTIONS: SlotName[] = ["status", "scenes", "controls", "sensors"];
+const WITH_OPTIONS: SlotName[] = ["status", "scenes", "lights", "controls", "sensors"];
 /** Einstellungen je Entität, in dieser Reihenfolge im Editor */
 const OPTION_KEYS = ["name", "icon", "state_content", "tap_action", "hold_action"] as const;
 type OptionKey = (typeof OPTION_KEYS)[number];
@@ -130,8 +131,6 @@ export function toForm(config: RoomCardConfig): FormData {
 /** Formulardaten → Konfiguration. Unbekannte Schlüssel und YAML-Filter bleiben erhalten. */
 export function fromForm(data: FormData, original: RoomCardConfig): RoomCardConfig {
   const config: Record<string, unknown> = { ...original };
-  // Bis 0.1.2 gab es eine eigene Leuchten-Auswahl; sie kommt jetzt aus den Geräten.
-  delete config.lights;
 
   const setOrDelete = (key: string, value: unknown) => {
     const empty = value === undefined || value === "" || (Array.isArray(value) && value.length === 0);
@@ -271,6 +270,7 @@ export function buildSchema(data: FormData, hass?: HomeAssistant): unknown[] {
       icon: "mdi:arrow-expand-vertical",
       schema: [
         slotSchema("scenes"),
+        slotSchema("lights"),
         slotSchema("controls"),
         slotSchema("sensors"),
         { name: "expanded", selector: { boolean: {} } },

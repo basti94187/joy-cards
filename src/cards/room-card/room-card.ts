@@ -10,7 +10,7 @@ import "./room-card-editor";
 export { ROOM_CARD_TAG };
 
 /** Gefundene Entitäten je Teil, dazu die Leuchten aus den Geräten für den Überblick. */
-type Resolved = Record<SlotName, string[]> & { lights: string[] };
+type Resolved = Record<SlotName, string[]>;
 
 /** Fällt der Zustand auf (offen, Bewegung, läuft …)? */
 function isActive(st: HassEntity): boolean {
@@ -93,6 +93,7 @@ export class JoyRoomCard extends LitElement {
       ...entityOptions(config.sensors),
       ...entityOptions(config.scenes),
       ...entityOptions(config.controls),
+      ...entityOptions(config.lights),
     };
   }
 
@@ -139,10 +140,17 @@ export class JoyRoomCard extends LitElement {
       );
     }
 
-    const controls = slot("controls");
+    const allControls = slot("controls");
+    // Ohne eigene Leuchten-Einstellung, aber mit selbst gewählten Geräten: Leuchten wie bis 0.4.0 aus den Geräten.
+    const lights =
+      isAuto(cfg.lights) && !isAuto(cfg.controls)
+        ? allControls.filter((id) => domainOf(id) === "light")
+        : slot("lights");
+    // Was schon bei den Leuchten steht, nicht noch einmal bei den Geräten zeigen.
+    const controls = allControls.filter((id) => !lights.includes(id));
     this._resolved = {
-      // Leuchten im Überblick = Leuchten unter den Geräten (eine Auswahl für beides).
-      lights: controls.filter((id) => domainOf(id) === "light"),
+      // Leuchten im Überblick = Abschnitt „Leuchten“ (eine Auswahl für beides).
+      lights,
       temperature: climate("temperature", area?.temperature_entity_id),
       humidity: climate("humidity", area?.humidity_entity_id),
       status,
@@ -332,16 +340,24 @@ export class JoyRoomCard extends LitElement {
   private _renderBody(r: Resolved, roomName: string): TemplateResult {
     const hass = this.hass!;
     const get = (ids: string[]) => ids.map((id) => hass.states[id]).filter((s): s is HassEntity => !!s);
+    const lights = get(r.lights);
     const controls = get(r.controls);
     const scenes = get(r.scenes);
     const sensors = get(r.sensors);
-    const empty = !controls.length && !scenes.length && !sensors.length;
+    // Leere Abschnitte werden nicht gezeigt.
+    const empty = !lights.length && !controls.length && !scenes.length && !sensors.length;
 
     return html`
       ${scenes.length
         ? html`<div class="group">
             <div class="label">Szenen</div>
             <div class="scenes">${scenes.map((s) => this._renderScene(s, roomName))}</div>
+          </div>`
+        : nothing}
+      ${lights.length
+        ? html`<div class="group">
+            <div class="label">Leuchten</div>
+            <div class="tiles">${lights.map((s) => this._renderTile(s, roomName))}</div>
           </div>`
         : nothing}
       ${controls.length
@@ -356,7 +372,7 @@ export class JoyRoomCard extends LitElement {
             <div class="sensors">${sensors.map((s) => this._renderSensor(s, roomName))}</div>
           </div>`
         : nothing}
-      ${empty ? html`<div class="empty">Keine Ger&auml;te in diesem Raum gefunden.</div>` : nothing}
+      ${empty ? html`<div class="empty">Nichts konfiguriert.</div>` : nothing}
       ${this._config!.navigation_path
         ? html`<button class="link" @click=${this._navigate}>
             Raum &ouml;ffnen <ha-icon icon="mdi:chevron-right"></ha-icon>
@@ -481,7 +497,8 @@ export class JoyRoomCard extends LitElement {
   private _allLightsOff(e: Event, lights: string[]): void {
     e.stopPropagation();
     const on = lights.filter((id) => this.hass!.states[id]?.state === "on");
-    if (on.length) this.hass!.callService("light", "turn_off", { entity_id: on });
+    // homeassistant.turn_off, damit auch Schalter (z. B. LED-Streifen) bei den Leuchten gehen.
+    if (on.length) this.hass!.callService("homeassistant", "turn_off", { entity_id: on });
   }
 
   private _activateScene(_e: Event, entityId: string): void {

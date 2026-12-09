@@ -15,7 +15,7 @@ Eigene Dashboard-Karten für Home Assistant. Alle Karten stecken in einer Datei 
 Ein Raum als ein- und ausklappbare Karte.
 
 - **Eingeklappt:** Icon und Name, Status-Symbole für Auffälliges (Fenster offen, Bewegung …), Chips für Licht („2 an“), Temperatur und Luftfeuchte. Ist eine Leuchte an, erscheint ein Button „Alle Leuchten aus“.
-- **Aufgeklappt** (Kopf antippen): Szenen zum Aktivieren, Kacheln für alle Geräte (Tippen = schalten, lang drücken = Details), Sensoren und optional „Raum öffnen“.
+- **Aufgeklappt** (Kopf antippen): Szenen zum Aktivieren, Leuchten und Geräte als Kacheln in getrennten Abschnitten (Tippen = schalten, lang drücken = Details), Sensoren und optional „Raum öffnen“. Leere Abschnitte werden nicht gezeigt.
 
 ```yaml
 type: custom:joy-room-card
@@ -32,7 +32,8 @@ navigation_path: /dashboard-raeume/kuche
 | `humidity` | `auto` | Überblick: Feuchte-Sensor(en), mehrere werden gemittelt |
 | `status` | `auto` | Überblick: Status-Symbole |
 | `scenes` | `auto` | Aufgeklappt: Szenen |
-| `controls` | `auto` | Aufgeklappt: Geräte-Kacheln. Die Leuchten darunter zählen auch für „x an“ im Überblick |
+| `lights` | `auto` | Aufgeklappt: Leuchten. Zählen auch für „x an“ und „Alle Leuchten aus“ im Überblick |
+| `controls` | `auto` | Aufgeklappt: übrige Geräte |
 | `sensors` | `auto` | Aufgeklappt: Sensoren |
 | `show_all_status` | `false` | im Überblick auch ruhige Status zeigen |
 | `lights_off_button` | `true` | Button „Alle Leuchten aus“ im eingeklappten Zustand, nur sichtbar, wenn eine Leuchte an ist |
@@ -46,7 +47,7 @@ Alles lässt sich im Karten-Dialog von HA grafisch einstellen: Bereich, Name, Ic
 
 #### Einstellungen je Entität
 
-Selbst gewählte Entitäten bei Status, Szenen, Geräten und Sensoren können eigene Einstellungen bekommen (im Editor: Quelle „Entitäten auswählen“, dann pro Entität aufklappen):
+Selbst gewählte Entitäten bei Status, Szenen, Leuchten, Geräten und Sensoren können eigene Einstellungen bekommen (im Editor: Quelle „Entitäten auswählen“, dann pro Entität aufklappen):
 
 ```yaml
 controls:
@@ -68,7 +69,7 @@ Ohne `tap_action` gilt der Standard: Leuchten, Schalter, Lüfter schalten, Rolll
 Jeder Teil lässt sich einzeln einstellen:
 
 ```yaml
-controls: auto                     # Standard: Regeln der Karte im Bereich
+lights: auto                       # Standard: Regeln der Karte im Bereich
 sensors: false                     # ausblenden
 scenes: [scene.kochen, scene.abend]  # manuell
 controls:                          # Filter, alles UND-verknüpft
@@ -85,7 +86,10 @@ Regeln für `auto`:
 | `temperature` / `humidity` | Der im HA-Bereich hinterlegte Sensor, sonst alle `sensor` mit passender Geräteklasse im Bereich |
 | `status`, `sensors` | `binary_sensor` (Tür, Fenster, Bewegung, Anwesenheit, Wasser, Rauch, Gas, CO); bei `status` zusätzlich `cover`, `media_player`, `lock` |
 | `scenes` | alle `scene.*` im Bereich |
-| `controls` | `light`, `switch`, `fan`, `cover`, `media_player`, `climate`, `humidifier`, `lock`, `vacuum`, `input_boolean` im Bereich |
+| `lights` | alle `light.*` im Bereich |
+| `controls` | `switch`, `fan`, `cover`, `media_player`, `climate`, `humidifier`, `lock`, `vacuum`, `input_boolean` im Bereich |
+
+Steht eine Entität bei `lights`, erscheint sie nicht noch einmal bei `controls`. Ist `lights` nicht eingestellt, `controls` aber selbst gewählt, kommen die Leuchten wie bis 0.4.0 aus `controls`.
 
 Versteckte Entitäten und Konfigurations-/Diagnose-Entitäten werden nie automatisch gefunden. Eine Entität gehört zu einem Bereich, wenn sie selbst oder ihr Gerät dort liegt.
 

@@ -15,7 +15,9 @@ export interface RoomCardConfig {
   temperature?: Slot;
   humidity?: Slot;
   status?: Slot;
-  /** Aufgeklappt. Die Leuchten darunter zählen auch für „x an“ im Überblick. */
+  /** Aufgeklappt: Leuchten. Sie zählen auch für „x an“ im Überblick und für „Alle Leuchten aus“. */
+  lights?: Slot;
+  /** Aufgeklappt: übrige Geräte (ohne die Leuchten) */
   controls?: Slot;
   scenes?: Slot;
   sensors?: Slot;
@@ -31,8 +33,8 @@ export interface RoomCardConfig {
   lights_off_button?: boolean;
 }
 
-export type SlotName = "temperature" | "humidity" | "status" | "controls" | "scenes" | "sensors";
-export const SLOT_NAMES: SlotName[] = ["temperature", "humidity", "status", "scenes", "controls", "sensors"];
+export type SlotName = "temperature" | "humidity" | "status" | "lights" | "controls" | "scenes" | "sensors";
+export const SLOT_NAMES: SlotName[] = ["temperature", "humidity", "status", "scenes", "lights", "controls", "sensors"];
 
 /** binary_sensor-Klassen, die als Status taugen. */
 export const STATUS_CLASSES = [
@@ -49,9 +51,8 @@ export const STATUS_CLASSES = [
   "carbon_monoxide",
 ];
 
-/** Bedienbare Domains für die Geräte-Kacheln. */
+/** Bedienbare Domains für die Geräte-Kacheln (Leuchten haben einen eigenen Abschnitt). */
 export const CONTROL_DOMAINS = [
-  "light",
   "switch",
   "fan",
   "cover",
@@ -68,6 +69,7 @@ export const AUTO: Record<SlotName, SlotFilter> = {
   temperature: { domain: "sensor", device_class: "temperature" },
   humidity: { domain: "sensor", device_class: "humidity" },
   status: { domain: ["binary_sensor", "cover", "media_player", "lock"] },
+  lights: { domain: "light" },
   controls: { domain: CONTROL_DOMAINS },
   scenes: { domain: "scene" },
   sensors: { domain: "binary_sensor", device_class: STATUS_CLASSES },

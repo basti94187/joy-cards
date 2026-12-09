@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>joy-cards – Demo</title>
+<style>
+  :root {
+    --primary-color: #03a9f4; --primary-text-color: #212121; --secondary-text-color: #727272;
+    --card-background-color: #fff; --error-color: #db4437; --warning-color: #ff9800;
+    --state-light-active-color: #ffb74d;
+  }
+  body.dark {
+    --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b; --card-background-color: #1c1c1c;
+    background: #111;
+  }
+  body { font-family: Roboto, system-ui, sans-serif; background: #f2f2f2; margin: 24px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, 300px); grid-auto-rows: 184px; gap: 12px; }
+  ha-card { display: block; background: var(--ha-card-background, var(--card-background-color)); border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  ha-icon, ha-state-icon { display: inline-grid; place-items: center; width: var(--mdc-icon-size, 24px); height: var(--mdc-icon-size, 24px); font-size: calc(var(--mdc-icon-size, 24px) * .55); font-weight: 700; }
+</style>
+</head>
+<body>
+<p><button id="theme">Hell/Dunkel</button> Stubs für ha-card/ha-icon zeigen statt Icons nur Buchstaben.</p>
+<div class="grid" id="grid"></div>
+<pre id="log"></pre>
+<script type="module">
+  // Platzhalter für HA-Elemente, die es außerhalb von HA nicht gibt.
+  customElements.define("ha-card", class extends HTMLElement {});
+  customElements.define("ha-icon", class extends HTMLElement {
+    set icon(v) { this.textContent = (v || "").replace("mdi:", "").slice(0, 2).toUpperCase(); }
+    static get observedAttributes() { return ["icon"]; }
+    attributeChangedCallback(_, __, v) { this.icon = v; }
+  });
+  customElements.define("ha-state-icon", class extends HTMLElement {
+    set stateObj(s) { this.textContent = s.entity_id.split(".")[0].slice(0, 2).toUpperCase(); }
+  });
+
+  await import("../dist/joy-cards.js");
+
+  const st = (entity_id, state, attributes = {}) => ({ entity_id, state, attributes: { friendly_name: entity_id, ...attributes }, last_changed: "" });
+  const states = Object.fromEntries([
+    st("sensor.kuche_temp", "21.4", { device_class: "temperature", unit_of_measurement: "°C" }),
+    st("sensor.kuche_hum", "48", { device_class: "humidity", unit_of_measurement: "%" }),
+    st("light.kuche_decke", "on", { rgb_color: [255, 180, 90] }),
+    st("light.kuche_insel", "off"),
+    st("switch.kuche_led", "on"),
+    st("binary_sensor.kuche_fenster", "on", { device_class: "window" }),
+    st("binary_sensor.kuche_bwm", "off", { device_class: "motion" }),
+    st("binary_sensor.kuche_update", "off", { device_class: "update" }),
+    st("sensor.buro_t1", "20.0", { device_class: "temperature", unit_of_measurement: "°C" }),
+    st("sensor.buro_t2", "22.3", { device_class: "temperature", unit_of_measurement: "°C" }),
+    st("light.buro", "off"),
+    st("media_player.buro", "playing"),
+  ].map((s) => [s.entity_id, s]));
+  const entities = {
+    "sensor.kuche_temp": { entity_id: "sensor.kuche_temp", device_id: "d1", labels: ["temperatur"] },
+    "sensor.kuche_hum": { entity_id: "sensor.kuche_hum", device_id: "d1" },
+    "light.kuche_decke": { entity_id: "light.kuche_decke", area_id: "kuche", labels: ["licht"] },
+    "light.kuche_insel": { entity_id: "light.kuche_insel", area_id: "kuche", labels: ["licht"] },
+    "switch.kuche_led": { entity_id: "switch.kuche_led", area_id: "kuche", labels: ["licht"] },
+    "binary_sensor.kuche_fenster": { entity_id: "binary_sensor.kuche_fenster", area_id: "kuche" },
+    "binary_sensor.kuche_bwm": { entity_id: "binary_sensor.kuche_bwm", area_id: "kuche" },
+    "binary_sensor.kuche_update": { entity_id: "binary_sensor.kuche_update", area_id: "kuche", entity_category: "diagnostic" },
+    "sensor.buro_t1": { entity_id: "sensor.buro_t1", area_id: "buro", labels: ["temperatur"] },
+    "sensor.buro_t2": { entity_id: "sensor.buro_t2", area_id: "buro", labels: ["temperatur"] },
+    "light.buro": { entity_id: "light.buro", area_id: "buro" },
+    "media_player.buro": { entity_id: "media_player.buro", area_id: "buro" },
+  };
+  const hass = {
+    states, entities,
+    devices: { d1: { id: "d1", area_id: "kuche" } },
+    areas: {
+      kuche: { area_id: "kuche", name: "Küche", icon: "mdi:countertop-outline" },
+      buro: { area_id: "buro", name: "Büro", icon: "mdi:chair-rolling" },
+    },
+    callService: async (domain, service, data) => {
+      // Wie in HA: neues hass-Objekt mit neuem states-Objekt, das alte bleibt unverändert.
+      const s = current.states[data.entity_id];
+      current = { ...current, states: { ...current.states, [s.entity_id]: { ...s, state: s.state === "on" ? "off" : "on" } } };
+      log(`${domain}.${service} ${data.entity_id}`);
+      cards.forEach((c) => (c.hass = current));
+    },
+  };
+  let current = hass;
+  const log = (t) => (document.getElementById("log").textContent += t + "\n");
+  document.addEventListener("hass-action", (e) => log("hass-action " + JSON.stringify(e.detail)));
+  document.addEventListener("hass-more-info", (e) => log("more-info " + e.detail.entityId));
+
+  const configs = [
+    { area: "kuche", navigation_path: "/dashboard-raeume/kuche" },
+    { area: "kuche", name: "Küche (Labels)", lights: { label: "licht" }, temperature: { label: "temperatur" }, humidity: false },
+    { area: "buro", temperature: { label: "temperatur" } },
+    { name: "Manuell", icon: "mdi:star", temperature: "sensor.buro_t2", lights: ["light.buro", "light.kuche_insel"], status: ["binary_sensor.kuche_bwm"], show_all_status: true },
+    { area: "gibtsnicht" },
+  ];
+  const cards = configs.map((c) => {
+    const el = document.createElement("joy-room-card");
+    el.setConfig({ type: "custom:joy-room-card", ...c });
+    el.hass = hass;
+    document.getElementById("grid").append(el);
+    return el;
+  });
+  document.getElementById("theme").onclick = () => document.body.classList.toggle("dark");
+</script>
+</body>
+</html>

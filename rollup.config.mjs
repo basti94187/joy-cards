@@ -18,6 +18,6 @@ export default {
     replace({ preventAssignment: true, values: { __VERSION__: JSON.stringify(pkg.version) } }),
     resolve(),
     typescript(),
-    !dev && terser({ format: { comments: false } }),
+    !dev && terser({ format: { comments: false, ascii_only: true } }),
   ],
 };

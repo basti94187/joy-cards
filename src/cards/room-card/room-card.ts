@@ -358,7 +358,7 @@ export class JoyRoomCard extends LitElement {
         : nothing}
       ${controls.length
         ? html`<div class="group">
-            <div class="label">Geräte</div>
+            <div class="label">Ger&auml;te</div>
             <div class="tiles">${controls.map((s) => this._renderTile(s, roomName))}</div>
           </div>`
         : nothing}
@@ -368,10 +368,10 @@ export class JoyRoomCard extends LitElement {
             <div class="sensors">${sensors.map((s) => this._renderSensor(s, roomName))}</div>
           </div>`
         : nothing}
-      ${empty ? html`<div class="empty">Keine Geräte in diesem Raum gefunden.</div>` : nothing}
+      ${empty ? html`<div class="empty">Keine Ger&auml;te in diesem Raum gefunden.</div>` : nothing}
       ${this._config!.navigation_path
         ? html`<button class="link" @click=${this._navigate}>
-            Raum öffnen <ha-icon icon="mdi:chevron-right"></ha-icon>
+            Raum &ouml;ffnen <ha-icon icon="mdi:chevron-right"></ha-icon>
           </button>`
         : nothing}
     `;
@@ -671,7 +671,7 @@ export class JoyRoomCard extends LitElement {
       transform: rotate(180deg);
     }
 
-    /* Aufgeklappter Teil: Höhe weich animiert über grid-template-rows */
+    /* Aufgeklappter Teil: Hoehe weich animiert ueber grid-template-rows */
     .body {
       display: grid;
       grid-template-rows: 0fr;
@@ -713,7 +713,7 @@ export class JoyRoomCard extends LitElement {
       color: var(--_text-2);
     }
 
-    /* Geräte-Kacheln */
+    /* Geraete-Kacheln */
     .tiles {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));

@@ -6,7 +6,7 @@ window.customCards = window.customCards ?? [];
 window.customCards.push({
   type: ROOM_CARD_TAG,
   name: "Joy Room Card",
-  description: "Raum mit Klima, Licht-Schaltern und Status-Symbolen. Entitäten über Bereich, Labels oder manuell.",
+  description: "Raum zum Aufklappen: Überblick mit Licht, Klima und Status, aufgeklappt Geräte, Szenen und Sensoren.",
   preview: true,
 });
 

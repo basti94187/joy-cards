@@ -93,6 +93,37 @@ Versteckte Entitäten und Konfigurations-/Diagnose-Entitäten werden nie automat
 
 Die Karte hat ein eigenes dunkles Design. Über ein HA-Theme lassen sich die Werte anpassen: `joy-surface`, `joy-text`, `joy-text-secondary`, `joy-chip`, `joy-chip-hover`, `joy-accent`, `joy-warm`, `joy-alert`, `joy-radius`, `joy-border`, `joy-border-hover`, `joy-shadow`.
 
+### `custom:joy-energy-card`
+
+Energie als ein- und ausklappbare Karte, im selben dunklen Design.
+
+- **Eingeklappt:** Kacheln für Netz (Bezug rot, Einspeisung grün), PV, Haus und Kosten heute. Jeweils Leistung jetzt und kWh seit Mitternacht.
+- **Aufgeklappt** (Kopf antippen): Leistungsverlauf (Netz, PV, Haus) und die größten Verbraucher mit Balken, dazu „nicht einzeln gemessen“.
+
+Die Entitäten kommen automatisch aus dem **Energie-Dashboard** von HA (Netz, PV, Strompreis, Einzelverbraucher). Tageswerte und Verlauf stammen aus den Langzeitstatistiken und werden alle 5 Minuten neu geladen.
+
+```yaml
+type: custom:joy-energy-card
+```
+
+| Option | Standard | Bedeutung |
+|---|---|---|
+| `name` / `icon` | Energie / `mdi:lightning-bolt` | Kopfzeile |
+| `show_live` | `true` | Leistung jetzt in den Kacheln |
+| `show_today` | `true` | kWh seit Mitternacht |
+| `show_cost` | `true` | Kachel „Kosten heute“ (Netzbezug × Strompreis) |
+| `show_history` | `true` | Verlauf aufgeklappt |
+| `history_hours` | `24` | Zeitraum des Verlaufs |
+| `show_consumers` | `true` | Verbraucherliste aufgeklappt |
+| `consumers_count` | `6` | wie viele Verbraucher |
+| `consumers_sort` | `power` | `power` (jetzt) oder `energy` (heute) |
+| `exclude_consumers` | `[]` | Verbraucher ausblenden (Zähler oder Leistung) |
+| `grid_power`, `grid_import`, `grid_export`, `solar_power`, `solar_energy`, `price` | aus dem Energie-Dashboard | eigene Entitäten statt der aus dem Energie-Dashboard |
+| `expanded` | `false` | startet aufgeklappt |
+| `currency` | `€` | Währungszeichen |
+
+Alles lässt sich auch im visuellen Editor einstellen. Die Karte ist standardmäßig voll breit.
+
 ## Entwicklung
 
 ```sh

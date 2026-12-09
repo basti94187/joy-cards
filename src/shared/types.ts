@@ -36,6 +36,8 @@ export interface HomeAssistant {
   devices: Record<string, DeviceRegistryEntry>;
   areas: Record<string, AreaRegistryEntry>;
   callService(domain: string, service: string, data?: Record<string, unknown>): Promise<unknown>;
+  /** WebSocket-Aufruf an HA (z. B. Energie-Einstellungen, Statistiken) */
+  callWS<T = unknown>(msg: Record<string, unknown>): Promise<T>;
   formatEntityState?(stateObj: HassEntity, state?: string): string;
 }
 

@@ -3,6 +3,7 @@
 // Bewusst ohne Lit: so lässt er sich auch einzeln laden.
 
 import { entityIds, entityOptions, isEntityList, type EntityItem } from "../../shared/resolve";
+import { ensureHaForm } from "../../shared/ha-form";
 import { fireEvent, type HomeAssistant } from "../../shared/types";
 import { ROOM_CARD_EDITOR_TAG, SLOT_NAMES, STATUS_CLASSES, CONTROL_DOMAINS, type RoomCardConfig, type SlotName } from "./room-card-const";
 
@@ -296,33 +297,6 @@ function computeHelper(item: { name?: string }): string | undefined {
   if (!n) return undefined;
   if (n.includes("|")) return OPTION_HELPERS[n.split("|")[2] as OptionKey];
   return HELPERS[n];
-}
-
-/**
- * <ha-form> lädt HA erst bei Bedarf. Die Editoren der eingebauten Karten ziehen es nach.
- * Gibt false zurück, wenn es nach 5 s noch fehlt; dann zeigt der Editor einen Hinweis statt leer zu bleiben.
- */
-async function ensureHaForm(): Promise<boolean> {
-  if (customElements.get("ha-form")) return true;
-  const tryLoad = async (load: () => Promise<unknown>) => {
-    try {
-      await load();
-    } catch {
-      // nächster Versuch
-    }
-  };
-  // 1. Tile-Karte ist immer geladen, ihr Editor importiert ha-form.
-  await tryLoad(async () => (customElements.get("hui-tile-card") as any)?.getConfigElement?.());
-  // 2. Über die Karten-Helfer eine eingebaute Karte erzeugen und deren Editor laden.
-  if (!customElements.get("ha-form")) {
-    await tryLoad(async () => {
-      const helpers = await (window as any).loadCardHelpers?.();
-      const card = await helpers?.createCardElement({ type: "tile", entity: "sun.sun" });
-      await (card?.constructor as any)?.getConfigElement?.();
-    });
-  }
-  const timeout = new Promise<false>((resolve) => window.setTimeout(() => resolve(false), 5000));
-  return Promise.race([customElements.whenDefined("ha-form").then(() => true as const), timeout]);
 }
 
 export class JoyRoomCardEditor extends HTMLElement {

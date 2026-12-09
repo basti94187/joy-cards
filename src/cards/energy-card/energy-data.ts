@@ -1,0 +1,138 @@
+// Daten für die Energiekarte: Energie-Dashboard lesen, Statistiken holen, Werte formatieren.
+
+import type { HassEntity, HomeAssistant } from "../../shared/types";
+
+export interface Consumer {
+  name: string;
+  /** Zähler (kWh) – Statistik-ID aus dem Energie-Dashboard */
+  energy: string;
+  /** Leistung jetzt (W), optional */
+  power?: string;
+}
+
+/** Alles, was die Karte aus dem Energie-Dashboard (oder der eigenen Konfiguration) braucht. */
+export interface EnergySources {
+  gridPower?: string;
+  gridImport?: string;
+  gridExport?: string;
+  /** Preis als Entität (z. B. input_number) oder fester Wert */
+  price?: string;
+  priceNumber?: number;
+  solarPower: string[];
+  solarEnergy: string[];
+  consumers: Consumer[];
+}
+
+const first = <T>(list: T[] | undefined): T | undefined => (Array.isArray(list) ? list[0] : undefined);
+
+/** Liest `energy/get_prefs`. Versteht das neue (flache) und das alte Format (flow_from/flow_to) der Netz-Quelle. */
+export function parsePrefs(prefs: any, hass: HomeAssistant): EnergySources {
+  const out: EnergySources = { solarPower: [], solarEnergy: [], consumers: [] };
+  for (const src of prefs?.energy_sources ?? []) {
+    if (src.type === "grid") {
+      const from = first<any>(src.flow_from) ?? src;
+      const to = first<any>(src.flow_to) ?? src;
+      out.gridImport ??= from.stat_energy_from ?? undefined;
+      out.gridExport ??= to.stat_energy_to ?? undefined;
+      out.gridPower ??= src.stat_rate ?? first<any>(src.power)?.stat_rate ?? undefined;
+      out.price ??= from.entity_energy_price ?? undefined;
+      out.priceNumber ??= from.number_energy_price ?? undefined;
+    }
+    if (src.type === "solar") {
+      if (src.stat_energy_from) out.solarEnergy.push(src.stat_energy_from);
+      if (src.stat_rate) out.solarPower.push(src.stat_rate);
+    }
+  }
+  for (const dev of prefs?.device_consumption ?? []) {
+    if (!dev.stat_consumption) continue;
+    out.consumers.push({
+      energy: dev.stat_consumption,
+      power: dev.stat_rate ?? undefined,
+      name: dev.name || hass.states[dev.stat_consumption]?.attributes.friendly_name || dev.stat_consumption,
+    });
+  }
+  return out;
+}
+
+/** Leistung einer Entität in W (rechnet kW/MW um). undefined, wenn nicht numerisch. */
+export function powerW(hass: HomeAssistant, entityId?: string): number | undefined {
+  if (!entityId) return undefined;
+  const st: HassEntity | undefined = hass.states[entityId];
+  const v = Number(st?.state);
+  if (!st || isNaN(v)) return undefined;
+  const unit = String(st.attributes.unit_of_measurement ?? "W");
+  return unit === "kW" ? v * 1000 : unit === "MW" ? v * 1e6 : v;
+}
+
+/** Summe mehrerer Leistungen; undefined, wenn keine einen Wert hat. */
+export function sumW(hass: HomeAssistant, ids: string[]): number | undefined {
+  const vals = ids.map((id) => powerW(hass, id)).filter((v): v is number => v !== undefined);
+  return vals.length ? vals.reduce((a, b) => a + b, 0) : undefined;
+}
+
+const de = (v: number, digits: number) =>
+  v.toLocaleString("de-DE", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+export function fmtW(w: number | undefined): string {
+  if (w === undefined) return "–";
+  const a = Math.abs(w);
+  if (a < 1000) return `${Math.round(a)} W`;
+  return `${de(a / 1000, a < 10000 ? 2 : 1)} kW`;
+}
+
+export function fmtKWh(v: number | undefined): string {
+  if (v === undefined) return "–";
+  return `${de(v, Math.abs(v) < 10 ? 2 : 1)} kWh`;
+}
+
+export function fmtMoney(v: number | undefined, currency: string): string {
+  if (v === undefined) return "–";
+  return `${de(v, 2)} ${currency}`;
+}
+
+/** Änderung der Zähler seit Mitternacht (kWh), eine Abfrage für alle. */
+export async function fetchToday(hass: HomeAssistant, ids: string[]): Promise<Record<string, number>> {
+  if (!ids.length) return {};
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const res = await hass.callWS<Record<string, Array<{ change?: number | null }>>>({
+    type: "recorder/statistics_during_period",
+    start_time: start.toISOString(),
+    statistic_ids: ids,
+    period: "day",
+    types: ["change"],
+    units: { energy: "kWh" },
+  });
+  const out: Record<string, number> = {};
+  for (const id of ids) {
+    const rows = res?.[id];
+    if (rows?.length) out[id] = rows.reduce((s, r) => s + (r.change ?? 0), 0);
+  }
+  return out;
+}
+
+export interface Point {
+  t: number;
+  v: number;
+}
+
+/** 5-Minuten-Mittelwerte der Leistung (W) über die letzten `hours` Stunden. */
+export async function fetchHistory(hass: HomeAssistant, ids: string[], hours: number): Promise<Record<string, Point[]>> {
+  if (!ids.length) return {};
+  const start = new Date(Date.now() - hours * 3600_000);
+  const res = await hass.callWS<Record<string, Array<{ start: number | string; mean?: number | null }>>>({
+    type: "recorder/statistics_during_period",
+    start_time: start.toISOString(),
+    statistic_ids: ids,
+    period: "5minute",
+    types: ["mean"],
+    units: { power: "W" },
+  });
+  const out: Record<string, Point[]> = {};
+  for (const id of ids) {
+    out[id] = (res?.[id] ?? [])
+      .filter((r) => typeof r.mean === "number")
+      .map((r) => ({ t: typeof r.start === "number" ? r.start : Date.parse(r.start), v: r.mean as number }));
+  }
+  return out;
+}

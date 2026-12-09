@@ -128,7 +128,55 @@
     st("binary_sensor.sofa_fenster", "off", { device_class: "window", friendly_name: "Sofa Fenster" }),
     st("binary_sensor.sofa_bwm", "on", { device_class: "motion", friendly_name: "Sofa Bewegung" }),
     st("fan.kuche_abzug", "off", { friendly_name: "Küche Dunstabzug" }),
+    // Energie (wie das Energie-Dashboard auf Sommerweg, aber mit Fantasie-IDs)
+    st("sensor.netz_leistung", "-420", { device_class: "power", unit_of_measurement: "W", friendly_name: "Netz Leistung" }),
+    st("sensor.netz_bezug", "6300", { device_class: "energy", unit_of_measurement: "kWh" }),
+    st("sensor.netz_einspeisung", "2400", { device_class: "energy", unit_of_measurement: "kWh" }),
+    st("sensor.pv_leistung", "780", { device_class: "power", unit_of_measurement: "W", friendly_name: "PV Leistung" }),
+    st("sensor.pv_energie", "1200", { device_class: "energy", unit_of_measurement: "kWh" }),
+    st("input_number.preis_strom", "0.32", { unit_of_measurement: "€/kWh" }),
+    ...[["wp", "Wärmepumpe", 210], ["wallbox", "Wallbox", 0], ["waschmaschine", "Waschmaschine", 1.9], ["tv", "TV Wohnzimmer", 85], ["teich", "Teich", 42], ["buero", "Schreibtisch", 64]].flatMap(([id, name, w]) => [
+      st(`sensor.${id}_leistung`, String(w), { device_class: "power", unit_of_measurement: "W", friendly_name: `${name} Leistung` }),
+      st(`sensor.${id}_energie`, "100", { device_class: "energy", unit_of_measurement: "kWh", friendly_name: name }),
+    ]),
   ].map((s) => [s.entity_id, s]));
+
+  // Antworten wie HAs WebSocket-API (energy/get_prefs, recorder/statistics_during_period)
+  const PREFS = {
+    energy_sources: [
+      { type: "grid", stat_energy_from: "sensor.netz_bezug", stat_energy_to: "sensor.netz_einspeisung", stat_rate: "sensor.netz_leistung", entity_energy_price: "input_number.preis_strom" },
+      { type: "solar", stat_energy_from: "sensor.pv_energie", stat_rate: "sensor.pv_leistung" },
+    ],
+    device_consumption: [
+      { stat_consumption: "sensor.wp_energie", stat_rate: "sensor.wp_leistung", name: "Wärmepumpe" },
+      { stat_consumption: "sensor.wallbox_energie", stat_rate: "sensor.wallbox_leistung", name: "Wallbox" },
+      { stat_consumption: "sensor.waschmaschine_energie", stat_rate: "sensor.waschmaschine_leistung", name: "Waschmaschine" },
+      { stat_consumption: "sensor.tv_energie", stat_rate: "sensor.tv_leistung", name: "TV Wohnzimmer" },
+      { stat_consumption: "sensor.teich_energie", stat_rate: "sensor.teich_leistung", name: "Teich" },
+      { stat_consumption: "sensor.buero_energie", stat_rate: "sensor.buero_leistung", name: "Schreibtisch" },
+    ],
+  };
+  const TODAY = { "sensor.netz_bezug": 4.23, "sensor.netz_einspeisung": 1.12, "sensor.pv_energie": 3.05, "sensor.wp_energie": 2.6, "sensor.wallbox_energie": 0, "sensor.waschmaschine_energie": 0.9, "sensor.tv_energie": 0.4, "sensor.teich_energie": 0.5, "sensor.buero_energie": 0.3 };
+  const wsLog = [];
+  async function callWS(msg) {
+    wsLog.push(msg.type + (msg.period ? ":" + msg.period : ""));
+    if (msg.type === "energy/get_prefs") return PREFS;
+    if (msg.type === "recorder/statistics_during_period" && msg.period === "day") {
+      return Object.fromEntries(msg.statistic_ids.filter((id) => id in TODAY).map((id) => [id, [{ start: Date.now(), change: TODAY[id] }]]));
+    }
+    if (msg.type === "recorder/statistics_during_period" && msg.period === "5minute") {
+      const start = Date.parse(msg.start_time);
+      const pts = (fn) => Array.from({ length: Math.floor((Date.now() - start) / 300000) }, (_, i) => ({ start: start + i * 300000, mean: fn(start + i * 300000) }));
+      const hour = (t) => new Date(t).getHours() + new Date(t).getMinutes() / 60;
+      const sun = (t) => Math.max(0, Math.sin(((hour(t) - 7) / 10) * Math.PI)) * 900;
+      return {
+        "sensor.netz_leistung": pts((t) => 350 + 250 * Math.sin(t / 2.7e6) + (hour(t) > 18 && hour(t) < 19 ? 1800 : 0) - sun(t)),
+        "sensor.pv_leistung": pts(sun),
+      };
+    }
+    throw new Error("unbekannt: " + msg.type);
+  }
+  window.wsLog = wsLog;
   const entities = Object.fromEntries(Object.keys(states).map((id) => {
     const area = id.includes("kuche") ? "kuche" : id.includes("buro") ? "buro" : "wohnzimmer";
     return [id, { entity_id: id, area_id: area, labels: id.startsWith("light.") || id === "switch.kuche_led" ? ["licht"] : [] }];
@@ -140,6 +188,7 @@
   const hass = {
     states, entities,
     devices: { d1: { id: "d1", area_id: "kuche" } },
+    callWS,
     areas: {
       kuche: { area_id: "kuche", name: "Küche", icon: "mdi:countertop-outline" },
       buro: { area_id: "buro", name: "Büro", icon: "mdi:chair-rolling" },
@@ -154,7 +203,7 @@
       const states = { ...current.states };
       for (const id of [].concat(data.entity_id)) states[id] = { ...states[id], state: next(states[id]) };
       current = { ...current, states };
-      cards.forEach((c) => (c.hass = current));
+      [...cards, ...energyCards].forEach((c) => (c.hass = current));
     },
   };
   let current = hass;
@@ -176,6 +225,20 @@
     document.getElementById("grid").append(el);
     return el;
   });
+  // Energiekarten: volle Breite, eine aufgeklappt, eine nur mit Tageswerten
+  const energyConfigs = [
+    { expanded: true },
+    { name: "Energie (nur heute, nach Verbrauch)", show_live: false, consumers_sort: "energy", consumers_count: 3, history_hours: 12 },
+  ];
+  const energyCards = energyConfigs.map((c) => {
+    const el = document.createElement("joy-energy-card");
+    el.setConfig({ type: "custom:joy-energy-card", ...c });
+    el.hass = hass;
+    el.style.gridColumn = "1 / -1";
+    document.getElementById("grid").prepend(el);
+    return el;
+  }).reverse();
+  window.energyCards = energyCards;
   document.getElementById("theme").onclick = () => document.body.classList.toggle("light");
 </script>
 </body>

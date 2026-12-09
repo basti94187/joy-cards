@@ -2,37 +2,82 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>joy-cards – Demo</title>
 <style>
+  /* Werte wie im Standard-Theme von HA (dunkel), damit die Demo realistisch aussieht. */
   :root {
-    --primary-color: #03a9f4; --primary-text-color: #212121; --secondary-text-color: #727272;
-    --card-background-color: #fff; --error-color: #db4437; --warning-color: #ff9800;
-    --state-light-active-color: #ffb74d;
+    --primary-color: #03a9f4; --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b;
+    --card-background-color: #1c1c1c; --divider-color: rgba(225,225,225,.12);
+    --error-color: #db4437; --warning-color: #ff9800; --state-light-active-color: #ffb74d;
+    --primary-background-color: #111111;
   }
-  body.dark {
-    --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b; --card-background-color: #1c1c1c;
-    background: #111;
+  body.light {
+    --primary-text-color: #212121; --secondary-text-color: #727272; --card-background-color: #fff;
+    --divider-color: rgba(0,0,0,.12); --primary-background-color: #fafafa;
   }
-  body { font-family: Roboto, system-ui, sans-serif; background: #f2f2f2; margin: 24px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, 300px); grid-auto-rows: 184px; gap: 12px; }
-  ha-card { display: block; background: var(--ha-card-background, var(--card-background-color)); border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
-  ha-icon, ha-state-icon { display: inline-grid; place-items: center; width: var(--mdc-icon-size, 24px); height: var(--mdc-icon-size, 24px); font-size: calc(var(--mdc-icon-size, 24px) * .55); font-weight: 700; }
+  body { font-family: Roboto, system-ui, sans-serif; background: var(--primary-background-color); color: var(--primary-text-color); margin: 24px; }
+  /* Abschnitte-Layout: 12er-Raster, Zeile 56 px, Abstand 8 px; Karte 6 Spalten x 3 Zeilen */
+  .section { display: grid; grid-template-columns: repeat(12, 1fr); grid-auto-rows: 56px; gap: 8px; max-width: 760px; }
+  .section > * { grid-column: span 6; grid-row: span 3; }
+  .bar { margin-bottom: 16px; display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--secondary-text-color); }
+  pre { color: var(--secondary-text-color); }
 </style>
 </head>
 <body>
-<p><button id="theme">Hell/Dunkel</button> Stubs für ha-card/ha-icon zeigen statt Icons nur Buchstaben.</p>
-<div class="grid" id="grid"></div>
+<div class="bar"><button id="theme">HA-Hintergrund hell/dunkel</button> Nachbau des HA-Abschnitte-Layouts mit Testdaten</div>
+<div class="section" id="grid"></div>
 <pre id="log"></pre>
 <script type="module">
+  import * as mdi from "../node_modules/@mdi/js/mdi.js";
+
+  const svg = (path) => `<svg viewBox="0 0 24 24"><path d="${path ?? mdi.mdiHelpCircleOutline}"/></svg>`;
+  const byName = (icon) => mdi["mdi" + (icon || "").replace("mdi:", "").split("-").map((p) => p[0].toUpperCase() + p.slice(1)).join("")];
+
   // Platzhalter für HA-Elemente, die es außerhalb von HA nicht gibt.
-  customElements.define("ha-card", class extends HTMLElement {});
-  customElements.define("ha-icon", class extends HTMLElement {
-    set icon(v) { this.textContent = (v || "").replace("mdi:", "").slice(0, 2).toUpperCase(); }
+  // Wie im echten Frontend mit eigenem Shadow DOM: Seiten-CSS erreicht sie nicht.
+  const sheet = (css) => { const s = new CSSStyleSheet(); s.replaceSync(css); return s; };
+  const CARD_CSS = sheet(`
+    :host {
+      display: block;
+      background: var(--ha-card-background, var(--card-background-color, #fff));
+      border-radius: var(--ha-card-border-radius, 12px);
+      border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, #e0e0e0));
+      box-shadow: var(--ha-card-box-shadow, none);
+      color: var(--primary-text-color);
+      transition: all 0.3s ease-out;
+      position: relative;
+    }`);
+  const ICON_CSS = sheet(`
+    :host { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; fill: currentColor; }
+    svg { width: var(--mdc-icon-size, 24px); height: var(--mdc-icon-size, 24px); display: block; }`);
+  customElements.define("ha-card", class extends HTMLElement {
+    constructor() { super(); const r = this.attachShadow({ mode: "open" }); r.adoptedStyleSheets = [CARD_CSS]; r.innerHTML = "<slot></slot>"; }
+  });
+  class IconBase extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: "open" }).adoptedStyleSheets = [ICON_CSS]; }
+    show(path) { this.shadowRoot.innerHTML = svg(path); }
+  }
+  customElements.define("ha-icon", class extends IconBase {
     static get observedAttributes() { return ["icon"]; }
+    set icon(v) { this.show(byName(v)); }
     attributeChangedCallback(_, __, v) { this.icon = v; }
   });
-  customElements.define("ha-state-icon", class extends HTMLElement {
-    set stateObj(s) { this.textContent = s.entity_id.split(".")[0].slice(0, 2).toUpperCase(); }
+  customElements.define("ha-state-icon", class extends IconBase {
+    set stateObj(s) {
+      const on = s.state === "on" || s.state === "playing" || s.state === "open";
+      const dc = s.attributes.device_class;
+      const d = s.entity_id.split(".")[0];
+      const p = s.attributes.icon ? byName(s.attributes.icon)
+        : d === "light" ? (on ? mdi.mdiLightbulb : mdi.mdiLightbulbOutline)
+        : d === "switch" ? (on ? mdi.mdiToggleSwitchVariant : mdi.mdiToggleSwitchVariantOff)
+        : d === "media_player" ? (on ? mdi.mdiSpeakerPlay : mdi.mdiSpeaker)
+        : dc === "window" ? (on ? mdi.mdiWindowOpenVariant : mdi.mdiWindowClosedVariant)
+        : dc === "door" ? (on ? mdi.mdiDoorOpen : mdi.mdiDoorClosed)
+        : dc === "motion" ? (on ? mdi.mdiMotionSensor : mdi.mdiMotionSensorOff)
+        : mdi.mdiEye;
+      this.show(p);
+    }
   });
 
   await import("../dist/joy-cards.js");
@@ -41,37 +86,35 @@
   const states = Object.fromEntries([
     st("sensor.kuche_temp", "21.4", { device_class: "temperature", unit_of_measurement: "°C" }),
     st("sensor.kuche_hum", "48", { device_class: "humidity", unit_of_measurement: "%" }),
-    st("light.kuche_decke", "on", { rgb_color: [255, 180, 90] }),
+    st("light.kuche_decke", "on", { rgb_color: [255, 180, 90], icon: "mdi:ceiling-light" }),
     st("light.kuche_insel", "off"),
-    st("switch.kuche_led", "on"),
+    st("switch.kuche_led", "on", { icon: "mdi:led-strip-variant" }),
     st("binary_sensor.kuche_fenster", "on", { device_class: "window" }),
     st("binary_sensor.kuche_bwm", "off", { device_class: "motion" }),
     st("binary_sensor.kuche_update", "off", { device_class: "update" }),
     st("sensor.buro_t1", "20.0", { device_class: "temperature", unit_of_measurement: "°C" }),
     st("sensor.buro_t2", "22.3", { device_class: "temperature", unit_of_measurement: "°C" }),
-    st("light.buro", "off"),
+    st("light.buro", "off", { icon: "mdi:floor-lamp" }),
     st("media_player.buro", "playing"),
+    st("sensor.sofa_temp", "22.8", { device_class: "temperature", unit_of_measurement: "°C" }),
+    st("sensor.sofa_hum", "52", { device_class: "humidity", unit_of_measurement: "%" }),
+    ...["decke", "stehlampe", "leseleuchte", "regal", "tv"].map((n, i) => st(`light.sofa_${n}`, i % 2 ? "on" : "off")),
   ].map((s) => [s.entity_id, s]));
-  const entities = {
-    "sensor.kuche_temp": { entity_id: "sensor.kuche_temp", device_id: "d1", labels: ["temperatur"] },
-    "sensor.kuche_hum": { entity_id: "sensor.kuche_hum", device_id: "d1" },
-    "light.kuche_decke": { entity_id: "light.kuche_decke", area_id: "kuche", labels: ["licht"] },
-    "light.kuche_insel": { entity_id: "light.kuche_insel", area_id: "kuche", labels: ["licht"] },
-    "switch.kuche_led": { entity_id: "switch.kuche_led", area_id: "kuche", labels: ["licht"] },
-    "binary_sensor.kuche_fenster": { entity_id: "binary_sensor.kuche_fenster", area_id: "kuche" },
-    "binary_sensor.kuche_bwm": { entity_id: "binary_sensor.kuche_bwm", area_id: "kuche" },
-    "binary_sensor.kuche_update": { entity_id: "binary_sensor.kuche_update", area_id: "kuche", entity_category: "diagnostic" },
-    "sensor.buro_t1": { entity_id: "sensor.buro_t1", area_id: "buro", labels: ["temperatur"] },
-    "sensor.buro_t2": { entity_id: "sensor.buro_t2", area_id: "buro", labels: ["temperatur"] },
-    "light.buro": { entity_id: "light.buro", area_id: "buro" },
-    "media_player.buro": { entity_id: "media_player.buro", area_id: "buro" },
-  };
+  const entities = Object.fromEntries(Object.keys(states).map((id) => {
+    const area = id.includes("kuche") ? "kuche" : id.includes("buro") ? "buro" : "wohnzimmer";
+    return [id, { entity_id: id, area_id: area, labels: id.startsWith("light.") || id === "switch.kuche_led" ? ["licht"] : [] }];
+  }));
+  entities["sensor.kuche_temp"] = { entity_id: "sensor.kuche_temp", device_id: "d1", labels: ["temperatur"] };
+  entities["binary_sensor.kuche_update"].entity_category = "diagnostic";
+  entities["sensor.buro_t1"].labels = entities["sensor.buro_t2"].labels = ["temperatur"];
+
   const hass = {
     states, entities,
     devices: { d1: { id: "d1", area_id: "kuche" } },
     areas: {
       kuche: { area_id: "kuche", name: "Küche", icon: "mdi:countertop-outline" },
       buro: { area_id: "buro", name: "Büro", icon: "mdi:chair-rolling" },
+      wohnzimmer: { area_id: "wohnzimmer", name: "Sofa", icon: "mdi:sofa" },
     },
     callService: async (domain, service, data) => {
       // Wie in HA: neues hass-Objekt mit neuem states-Objekt, das alte bleibt unverändert.
@@ -88,7 +131,7 @@
 
   const configs = [
     { area: "kuche", navigation_path: "/dashboard-raeume/kuche" },
-    { area: "kuche", name: "Küche (Labels)", lights: { label: "licht" }, temperature: { label: "temperatur" }, humidity: false },
+    { area: "wohnzimmer", navigation_path: "/dashboard-raeume/sofa" },
     { area: "buro", temperature: { label: "temperatur" } },
     { name: "Manuell", icon: "mdi:star", temperature: "sensor.buro_t2", lights: ["light.buro", "light.kuche_insel"], status: ["binary_sensor.kuche_bwm"], show_all_status: true },
     { area: "gibtsnicht" },
@@ -100,7 +143,7 @@
     document.getElementById("grid").append(el);
     return el;
   });
-  document.getElementById("theme").onclick = () => document.body.classList.toggle("dark");
+  document.getElementById("theme").onclick = () => document.body.classList.toggle("light");
 </script>
 </body>
 </html>

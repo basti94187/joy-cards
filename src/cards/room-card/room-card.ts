@@ -209,7 +209,7 @@ export class JoyRoomCard extends LitElement {
 
         ${temp || hum
           ? html`<div class="climate">
-              ${temp ? html`<span class="temp">${temp}</span>` : nothing}
+              ${temp ? this._renderTemp(temp) : nothing}
               ${hum
                 ? html`<span class="hum"><ha-icon icon="mdi:water-percent"></ha-icon>${hum}</span>`
                 : nothing}
@@ -221,6 +221,14 @@ export class JoyRoomCard extends LitElement {
           : nothing}
       </ha-card>
     `;
+  }
+
+  /** Zahl groß, Einheit klein: "21,4 °C" → 21,4 + °C */
+  private _renderTemp(value: string): TemplateResult {
+    const m = value.match(/^(-?[\d.,]+)\s*(.*)$/);
+    return m
+      ? html`<span class="temp">${m[1]}<span class="unit">${m[2]}</span></span>`
+      : html`<span class="temp">${value}</span>`;
   }
 
   private _renderStatus(st: HassEntity): TemplateResult {
@@ -291,110 +299,157 @@ export class JoyRoomCard extends LitElement {
     window.clearTimeout(this._holdTimer);
   };
 
+  // Eigenes dunkles Design. Alle Werte lassen sich über ein HA-Theme mit --joy-* überschreiben.
   static styles = css`
     ha-card {
+      --_surface: var(--joy-surface, #1d1f24);
+      --_text: var(--joy-text, #eef0f4);
+      --_text-2: var(--joy-text-secondary, #9ba0aa);
+      --_chip: var(--joy-chip, rgba(255, 255, 255, 0.06));
+      --_accent: var(--joy-accent, #b9a6f2);
+      --_warm: var(--joy-warm, #ffb74d);
+      --_alert: var(--joy-alert, #ff8a65);
+      --_radius: var(--joy-radius, 24px);
+
+      /* Variablen, die <ha-card> selbst auswertet */
+      --ha-card-background: var(--_surface);
+      --ha-card-border-radius: var(--_radius);
+      --ha-card-border-width: 1px;
+      --ha-card-border-color: var(--joy-border, rgba(255, 255, 255, 0.07));
+      --ha-card-box-shadow: var(--joy-shadow, 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.3));
+
+      color-scheme: dark;
+      color: var(--_text);
       height: 100%;
       box-sizing: border-box;
-      padding: 12px;
+      padding: 16px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      transition: background-color 0.3s;
+      gap: 12px;
+      overflow: hidden;
+      transition: border-color 0.2s, transform 0.2s;
+    }
+    ha-card.lit {
+      --ha-card-background: radial-gradient(
+          120% 90% at 0% 0%,
+          color-mix(in srgb, var(--_warm) 16%, transparent),
+          transparent 65%
+        ),
+        var(--_surface);
     }
     ha-card[clickable] {
       cursor: pointer;
     }
-    ha-card.lit {
-      background: linear-gradient(
-          color-mix(in srgb, var(--state-light-active-color, #ffb74d) 10%, transparent),
-          color-mix(in srgb, var(--state-light-active-color, #ffb74d) 10%, transparent)
-        ),
-        var(--ha-card-background, var(--card-background-color));
+    ha-card[clickable]:hover {
+      --ha-card-border-color: var(--joy-border-hover, rgba(255, 255, 255, 0.14));
+    }
+    ha-card[clickable]:active {
+      transform: scale(0.985);
     }
     .warning {
-      padding: 8px;
-      color: var(--error-color);
+      color: var(--_alert);
+      font-size: 14px;
     }
 
+    /* Kopf */
     .header {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
       min-width: 0;
     }
     .room-icon {
       flex: none;
-      width: 40px;
-      height: 40px;
+      width: 42px;
+      height: 42px;
       border-radius: 50%;
       display: grid;
       place-items: center;
-      color: var(--primary-color);
-      background: color-mix(in srgb, var(--primary-color) 15%, transparent);
+      color: var(--_accent);
+      background: color-mix(in srgb, var(--_accent) 16%, transparent);
+      --mdc-icon-size: 22px;
+      transition: color 0.3s, background-color 0.3s;
     }
     .lit .room-icon {
-      color: var(--state-light-active-color, #ffb74d);
-      background: color-mix(in srgb, var(--state-light-active-color, #ffb74d) 20%, transparent);
+      color: var(--_warm);
+      background: color-mix(in srgb, var(--_warm) 18%, transparent);
     }
     .title {
       flex: 1;
       min-width: 0;
     }
     .name {
-      font-size: 16px;
+      font-size: 17px;
       font-weight: 600;
-      line-height: 20px;
-      color: var(--primary-text-color);
+      line-height: 22px;
+      letter-spacing: 0.1px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
     .sub {
-      font-size: 12px;
+      font-size: 12.5px;
       line-height: 16px;
-      color: var(--secondary-text-color);
+      color: var(--_text-2);
     }
 
+    /* Status rechts oben */
     .status {
       display: flex;
-      gap: 2px;
-      flex-wrap: wrap;
-      justify-content: flex-end;
+      gap: 4px;
+      align-self: flex-start;
     }
     .status-icon {
-      width: 28px;
-      height: 28px;
+      width: 30px;
+      height: 30px;
       display: grid;
       place-items: center;
       border-radius: 50%;
-      color: var(--secondary-text-color);
-      --mdc-icon-size: 18px;
+      color: var(--_text-2);
+      background: var(--_chip);
+      --mdc-icon-size: 17px;
       cursor: pointer;
     }
     .status-icon.active {
-      color: var(--warning-color, #ff9800);
-      background: color-mix(in srgb, var(--warning-color, #ff9800) 15%, transparent);
+      color: var(--_alert);
+      background: color-mix(in srgb, var(--_alert) 16%, transparent);
     }
 
+    /* Klima */
     .climate {
       display: flex;
-      align-items: baseline;
-      gap: 12px;
-      color: var(--primary-text-color);
+      align-items: center;
+      gap: 10px;
     }
     .temp {
-      font-size: 28px;
+      font-size: 32px;
       font-weight: 500;
       line-height: 1;
+      letter-spacing: -0.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .unit {
+      font-size: 15px;
+      font-weight: 400;
+      margin-left: 2px;
+      color: var(--_text-2);
+      letter-spacing: 0;
+      vertical-align: top;
     }
     .hum {
       display: inline-flex;
       align-items: center;
-      font-size: 14px;
-      color: var(--secondary-text-color);
-      --mdc-icon-size: 16px;
+      gap: 2px;
+      height: 24px;
+      padding: 0 9px 0 6px;
+      border-radius: 12px;
+      font-size: 13px;
+      color: var(--_text-2);
+      background: var(--_chip);
+      --mdc-icon-size: 15px;
     }
 
+    /* Licht-Buttons */
     .lights {
       display: flex;
       flex-wrap: wrap;
@@ -402,28 +457,34 @@ export class JoyRoomCard extends LitElement {
       margin-top: auto;
     }
     .light {
-      width: 40px;
-      height: 40px;
-      border-radius: 12px;
+      --_c: var(--light-color, var(--_warm));
+      width: 44px;
+      height: 44px;
+      border-radius: 16px;
       border: none;
       padding: 0;
       display: grid;
       place-items: center;
       cursor: pointer;
-      color: var(--secondary-text-color);
-      background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+      color: var(--_text-2);
+      background: var(--_chip);
       --mdc-icon-size: 22px;
-      transition: background-color 0.2s, color 0.2s;
+      transition: background-color 0.2s, color 0.2s, box-shadow 0.2s;
       -webkit-tap-highlight-color: transparent;
       user-select: none;
     }
+    .light:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
     .light.on {
-      color: var(--light-color, var(--state-light-active-color, #ffb74d));
-      background: color-mix(in srgb, var(--light-color, var(--state-light-active-color, #ffb74d)) 22%, transparent);
+      color: var(--_c);
+      background: color-mix(in srgb, var(--_c) 22%, transparent);
+      box-shadow: 0 0 16px color-mix(in srgb, var(--_c) 25%, transparent);
     }
     .light:focus-visible,
+    .status-icon:focus-visible,
     ha-card:focus-visible {
-      outline: 2px solid var(--primary-color);
+      outline: 2px solid var(--_accent);
       outline-offset: 2px;
     }
   `;

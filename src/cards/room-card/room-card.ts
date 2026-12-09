@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, type PropertyValues, type TemplateResul
 import { customElement, property, state } from "lit/decorators.js";
 import { classMap } from "lit/directives/class-map.js";
 import { domainOf, entityOptions, resolveSlot, type EntityItem, type Slot } from "../../shared/resolve";
+import { trackKeyboardFocus } from "../../shared/focus";
 import { fireEvent, type HassEntity, type HomeAssistant } from "../../shared/types";
 
 import { AUTO, ROOM_CARD_EDITOR_TAG, ROOM_CARD_TAG, STATUS_CLASSES, type RoomCardConfig, type SlotName } from "./room-card-const";
@@ -105,6 +106,11 @@ export class JoyRoomCard extends LitElement {
   private _opts: Record<string, EntityItem> = {};
   private _holdTimer?: number;
   private _held = false;
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    trackKeyboardFocus(this);
+  }
 
   setConfig(config: RoomCardConfig): void {
     if (!config) throw new Error("Konfiguration fehlt");
@@ -643,9 +649,16 @@ export class JoyRoomCard extends LitElement {
       cursor: pointer;
       -webkit-tap-highlight-color: transparent;
     }
+    /* Fokusrahmen nur bei Tastaturbedienung (siehe shared/focus.ts) */
     :focus-visible {
+      outline: none;
+    }
+    :host([kbd-focus]) :focus-visible {
       outline: 2px solid var(--_accent);
       outline-offset: 2px;
+    }
+    :host([kbd-focus]) .head:focus-visible {
+      outline-offset: -2px;
     }
 
     /* Kopf = eingeklappte Ansicht */

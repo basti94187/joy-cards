@@ -40,9 +40,16 @@ export const joyBaseStyles = css`
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
+  /* Fokusrahmen nur bei Tastaturbedienung (siehe shared/focus.ts) */
   :focus-visible {
+    outline: none;
+  }
+  :host([kbd-focus]) :focus-visible {
     outline: 2px solid var(--_accent);
     outline-offset: 2px;
+  }
+  :host([kbd-focus]) .head:focus-visible {
+    outline-offset: -2px;
   }
 
   /* Kopfzeile */

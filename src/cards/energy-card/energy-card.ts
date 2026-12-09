@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, svg, type PropertyValues, type Template
 import { customElement, property, state } from "lit/decorators.js";
 import { classMap } from "lit/directives/class-map.js";
 import { joyBaseStyles } from "../../shared/theme";
+import { trackKeyboardFocus } from "../../shared/focus";
 import { fireEvent, type HomeAssistant } from "../../shared/types";
 import { ENERGY_CARD_EDITOR_TAG, ENERGY_CARD_TAG, ENERGY_DEFAULTS, type EnergyCardConfig } from "./energy-card-const";
 import {
@@ -92,6 +93,7 @@ export class JoyEnergyCard extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    trackKeyboardFocus(this);
     if (this._started) this._schedule();
   }
 

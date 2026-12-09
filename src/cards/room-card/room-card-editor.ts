@@ -199,8 +199,10 @@ export function buildSchema(data: FormData): unknown[] {
   ];
 }
 
-function computeLabel(item: { name: string }): string {
+// HA ruft das auch für Gruppen (expandable, grid) auf, die keinen Namen haben.
+function computeLabel(item: { name?: string; title?: string }): string {
   const n = item.name;
+  if (!n) return item.title ?? "";
   if (LABELS[n]) return LABELS[n];
   if (n.endsWith("_mode")) return "Quelle";
   if (n.endsWith("_entities")) return "Entitäten";
@@ -208,8 +210,8 @@ function computeLabel(item: { name: string }): string {
   return n;
 }
 
-function computeHelper(item: { name: string }): string | undefined {
-  return HELPERS[item.name];
+function computeHelper(item: { name?: string }): string | undefined {
+  return item.name ? HELPERS[item.name] : undefined;
 }
 
 /**

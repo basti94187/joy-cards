@@ -1,7 +1,8 @@
 import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { classMap } from "lit/directives/class-map.js";
 import { domainOf, resolveSlot, type Slot, type SlotFilter } from "../../shared/resolve";
-import { fireEvent, type ActionConfig, type HassEntity, type HomeAssistant } from "../../shared/types";
+import { fireEvent, type HassEntity, type HomeAssistant } from "../../shared/types";
 
 export const ROOM_CARD_TAG = "joy-room-card";
 
@@ -11,31 +12,30 @@ export interface RoomCardConfig {
   area?: string;
   name?: string;
   icon?: string;
+  /** Überblick (eingeklappt) */
   temperature?: Slot;
   humidity?: Slot;
   lights?: Slot;
   status?: Slot;
+  /** Aufgeklappt */
+  controls?: Slot;
+  scenes?: Slot;
+  sensors?: Slot;
   /** Entitäten, die nie angezeigt werden. */
   exclude?: string[];
-  /** Kurzform für tap_action: navigate. */
+  /** Beim Laden schon aufgeklappt. */
+  expanded?: boolean;
+  /** Zeigt aufgeklappt einen Link „Raum öffnen“. */
   navigation_path?: string;
-  tap_action?: ActionConfig;
-  /** Auch inaktive Status-Symbole zeigen (Fenster zu, keine Bewegung …). */
+  /** Im Überblick auch ruhige Status zeigen (Fenster zu, keine Bewegung …). */
   show_all_status?: boolean;
 }
 
-/** Standardregeln für `auto`. */
-const AUTO: Record<"temperature" | "humidity" | "lights" | "status", SlotFilter> = {
-  temperature: { domain: "sensor", device_class: "temperature" },
-  humidity: { domain: "sensor", device_class: "humidity" },
-  lights: { domain: "light" },
-  status: {
-    domain: ["binary_sensor", "cover", "media_player", "lock"],
-  },
-};
+type SlotName = "temperature" | "humidity" | "lights" | "status" | "controls" | "scenes" | "sensors";
+type Resolved = Record<SlotName, string[]>;
 
-/** binary_sensor-Klassen, die als Status-Symbol taugen. */
-const STATUS_CLASSES = new Set([
+/** binary_sensor-Klassen, die als Status taugen. */
+const STATUS_CLASSES = [
   "door",
   "garage_door",
   "window",
@@ -47,13 +47,36 @@ const STATUS_CLASSES = new Set([
   "smoke",
   "gas",
   "carbon_monoxide",
-]);
+];
 
-/** Ist ein Status-Entität „auffällig“ (offen, Bewegung, läuft …)? */
+/** Bedienbare Domains für die Geräte-Kacheln. */
+const CONTROL_DOMAINS = [
+  "light",
+  "switch",
+  "fan",
+  "cover",
+  "media_player",
+  "climate",
+  "humidifier",
+  "lock",
+  "vacuum",
+  "input_boolean",
+];
+
+/** Standardregeln für `auto`. */
+const AUTO: Record<SlotName, SlotFilter> = {
+  temperature: { domain: "sensor", device_class: "temperature" },
+  humidity: { domain: "sensor", device_class: "humidity" },
+  lights: { domain: "light" },
+  status: { domain: ["binary_sensor", "cover", "media_player", "lock"] },
+  controls: { domain: CONTROL_DOMAINS },
+  scenes: { domain: "scene" },
+  sensors: { domain: "binary_sensor", device_class: STATUS_CLASSES },
+};
+
+/** Fällt der Zustand auf (offen, Bewegung, läuft …)? */
 function isActive(st: HassEntity): boolean {
   switch (domainOf(st.entity_id)) {
-    case "binary_sensor":
-      return st.state === "on";
     case "cover":
       return ["open", "opening", "closing"].includes(st.state);
     case "media_player":
@@ -65,16 +88,54 @@ function isActive(st: HassEntity): boolean {
   }
 }
 
-const ON_STATES = new Set(["on", "open", "playing", "home"]);
+/** Ist ein Gerät „an“ (für die Farbe der Kachel)? */
+function isOn(st: HassEntity): boolean {
+  switch (domainOf(st.entity_id)) {
+    case "climate":
+    case "humidifier":
+      return st.state !== "off" && st.state !== "unavailable";
+    case "vacuum":
+      return st.state === "cleaning";
+    case "lock":
+      return st.state !== "locked";
+    default:
+      return isActive(st);
+  }
+}
+
+const STATE_DE: Record<string, string> = {
+  on: "An",
+  off: "Aus",
+  open: "Offen",
+  opening: "Öffnet",
+  closed: "Geschlossen",
+  closing: "Schließt",
+  playing: "Spielt",
+  paused: "Pausiert",
+  idle: "Bereit",
+  standby: "Standby",
+  locked: "Verriegelt",
+  unlocked: "Entriegelt",
+  heat: "Heizen",
+  cool: "Kühlen",
+  auto: "Auto",
+  cleaning: "Saugt",
+  docked: "Angedockt",
+  unavailable: "Nicht verfügbar",
+  unknown: "Unbekannt",
+};
 
 @customElement(ROOM_CARD_TAG)
 export class JoyRoomCard extends LitElement {
   @property({ attribute: false }) hass?: HomeAssistant;
   @state() private _config?: RoomCardConfig;
+  @state() private _open = false;
+  /** Szenen, die gerade ausgelöst wurden (kurzes Feedback). */
+  @state() private _fired = new Set<string>();
 
   // Ergebnis der Entitätssuche. Neu berechnet nur, wenn sich Registry oder Config ändern.
-  private _resolved?: { temperature: string[]; humidity: string[]; lights: string[]; status: string[] };
-  private _resolvedFor?: [unknown, unknown, unknown, unknown];
+  private _resolved?: Resolved;
+  private _resolvedFor?: unknown[];
   private _holdTimer?: number;
   private _held = false;
 
@@ -83,16 +144,19 @@ export class JoyRoomCard extends LitElement {
     if (!config.area && !config.name) {
       throw new Error("Bitte `area` (Bereich) oder mindestens `name` angeben");
     }
+    // Aufklapp-Zustand nur beim ersten Laden aus der Config übernehmen.
+    if (!this._config) this._open = !!config.expanded;
     this._config = config;
     this._resolved = undefined;
   }
 
   getCardSize(): number {
-    return 3;
+    return this._open ? 6 : 2;
   }
 
   getGridOptions() {
-    return { columns: 6, rows: 3, min_columns: 4, min_rows: 2 };
+    // rows: "auto" – die Höhe folgt dem Inhalt, damit die Karte wachsen kann.
+    return { columns: 6, rows: "auto", min_columns: 4 };
   }
 
   static getStubConfig(hass: HomeAssistant): Partial<RoomCardConfig> {
@@ -102,55 +166,55 @@ export class JoyRoomCard extends LitElement {
 
   // --- Entitäten ---------------------------------------------------------
 
-  private _resolve(): NonNullable<JoyRoomCard["_resolved"]> {
+  private _resolve(): Resolved {
     const hass = this.hass!;
     const cfg = this._config!;
-    const key: [unknown, unknown, unknown, unknown] = [hass.entities, hass.devices, hass.areas, cfg];
+    const key = [hass.entities, hass.devices, hass.areas, cfg];
     if (this._resolved && this._resolvedFor?.every((v, i) => v === key[i])) return this._resolved;
 
     const exclude = new Set(cfg.exclude ?? []);
     const area = cfg.area ? hass.areas[cfg.area] : undefined;
+    const slot = (name: SlotName) => resolveSlot(hass, cfg[name], AUTO[name], cfg.area, exclude);
+    const isAuto = (s: Slot | undefined) => s === undefined || s === "auto";
 
     // Im Bereich hinterlegte Klima-Sensoren haben bei `auto` Vorrang.
-    const climate = (slot: Slot | undefined, fromArea: string | null | undefined, auto: SlotFilter) =>
-      (slot === undefined || slot === "auto") && fromArea && hass.states[fromArea]
-        ? [fromArea]
-        : resolveSlot(hass, slot, auto, cfg.area, exclude);
+    const climate = (name: "temperature" | "humidity", fromArea: string | null | undefined) =>
+      isAuto(cfg[name]) && fromArea && hass.states[fromArea] ? [fromArea] : slot(name);
 
-    let status = resolveSlot(hass, cfg.status, AUTO.status, cfg.area, exclude);
-    if (cfg.status === undefined || cfg.status === "auto") {
-      status = status.filter((id) => {
-        if (domainOf(id) !== "binary_sensor") return true;
-        return STATUS_CLASSES.has(hass.states[id]?.attributes.device_class);
-      });
+    let status = slot("status");
+    if (isAuto(cfg.status)) {
+      status = status.filter(
+        (id) => domainOf(id) !== "binary_sensor" || STATUS_CLASSES.includes(hass.states[id]?.attributes.device_class),
+      );
     }
 
     this._resolved = {
-      temperature: climate(cfg.temperature, area?.temperature_entity_id, AUTO.temperature),
-      humidity: climate(cfg.humidity, area?.humidity_entity_id, AUTO.humidity),
-      lights: resolveSlot(hass, cfg.lights, AUTO.lights, cfg.area, exclude),
+      temperature: climate("temperature", area?.temperature_entity_id),
+      humidity: climate("humidity", area?.humidity_entity_id),
+      lights: slot("lights"),
       status,
+      controls: slot("controls"),
+      scenes: slot("scenes"),
+      sensors: slot("sensors"),
     };
     this._resolvedFor = key;
     return this._resolved;
   }
 
-  /** Nur neu zeichnen, wenn sich eine unserer Entitäten (oder Registry/Config) geändert hat. */
+  /** Nur neu zeichnen, wenn sich eine unserer Entitäten (oder Registry/Config/Zustand) geändert hat. */
   protected shouldUpdate(changed: PropertyValues): boolean {
     if (!this._config || !this.hass) return false;
-    if (changed.has("_config")) return true;
+    if ([...changed.keys()].some((k) => k !== "hass")) return true;
     const old = changed.get("hass") as HomeAssistant | undefined;
     if (!old) return true;
     if (old.entities !== this.hass.entities || old.devices !== this.hass.devices || old.areas !== this.hass.areas) {
       return true;
     }
     const r = this._resolve();
-    return [...r.temperature, ...r.humidity, ...r.lights, ...r.status].some(
-      (id) => old.states[id] !== this.hass!.states[id],
-    );
+    return Object.values(r).some((ids) => ids.some((id) => old.states[id] !== this.hass!.states[id]));
   }
 
-  // --- Anzeige -----------------------------------------------------------
+  // --- Hilfen für die Anzeige ----------------------------------------------
 
   /** Mittelwert mehrerer Sensoren, bei einem Sensor dessen formatierter Wert. */
   private _climateValue(ids: string[]): string | undefined {
@@ -167,6 +231,57 @@ export class JoyRoomCard extends LitElement {
     const unit = states[0].attributes.unit_of_measurement ?? "";
     return `${avg.toLocaleString("de-DE", { maximumFractionDigits: 1 })} ${unit}`.trim();
   }
+
+  /** Name ohne den Raumnamen davor: „Küche Decke“ → „Decke“. */
+  private _shortName(st: HassEntity, roomName: string): string {
+    const name: string = st.attributes.friendly_name ?? st.entity_id;
+    const prefix = roomName.toLowerCase() + " ";
+    return roomName && name.toLowerCase().startsWith(prefix) && name.length > prefix.length
+      ? name.slice(prefix.length)
+      : name;
+  }
+
+  private _stateText(st: HassEntity): string {
+    const domain = domainOf(st.entity_id);
+    const base = this.hass!.formatEntityState?.(st) ?? this._fallbackState(st, domain);
+    if (domain === "light" && st.state === "on" && typeof st.attributes.brightness === "number") {
+      return `${base} · ${Math.round((st.attributes.brightness / 255) * 100)} %`;
+    }
+    if (domain === "cover" && typeof st.attributes.current_position === "number" && st.state === "open") {
+      return `${base} · ${st.attributes.current_position} %`;
+    }
+    if (domain === "climate" && st.attributes.current_temperature !== undefined) {
+      return `${base} · ${st.attributes.current_temperature} °`;
+    }
+    return base;
+  }
+
+  /** Nur falls das Frontend kein formatEntityState hat (ältere HA-Versionen, Demo). */
+  private _fallbackState(st: HassEntity, domain: string): string {
+    if (domain === "binary_sensor" && (st.state === "on" || st.state === "off")) {
+      const on = st.state === "on";
+      switch (st.attributes.device_class) {
+        case "door":
+        case "garage_door":
+        case "window":
+        case "opening":
+          return on ? "Offen" : "Geschlossen";
+        case "motion":
+        case "occupancy":
+        case "presence":
+          return on ? "Erkannt" : "Frei";
+        case "moisture":
+          return on ? "Nass" : "Trocken";
+        case "smoke":
+        case "gas":
+        case "carbon_monoxide":
+          return on ? "Alarm" : "OK";
+      }
+    }
+    return STATE_DE[st.state] ?? st.state;
+  }
+
+  // --- Anzeige -----------------------------------------------------------
 
   protected render(): TemplateResult | typeof nothing {
     if (!this._config || !this.hass) return nothing;
@@ -187,48 +302,79 @@ export class JoyRoomCard extends LitElement {
     const status = r.status
       .map((id) => hass.states[id])
       .filter((s): s is HassEntity => !!s && (cfg.show_all_status || isActive(s)));
-    const clickable = !!(cfg.tap_action || cfg.navigation_path);
+    const open = this._open;
 
     return html`
-      <ha-card
-        class=${lightsOn > 0 ? "lit" : ""}
-        ?clickable=${clickable}
-        @click=${this._onCardTap}
-        tabindex=${clickable ? 0 : -1}
-      >
-        <div class="header">
+      <ha-card class=${classMap({ lit: lightsOn > 0, open })}>
+        <div
+          class="head"
+          role="button"
+          tabindex="0"
+          aria-expanded=${open ? "true" : "false"}
+          @click=${this._toggleOpen}
+          @keydown=${this._headKey}
+        >
           <div class="room-icon"><ha-icon .icon=${icon}></ha-icon></div>
           <div class="title">
-            <div class="name">${name}</div>
-            ${r.lights.length
-              ? html`<div class="sub">${lightsOn ? `${lightsOn} von ${r.lights.length} an` : "Alles aus"}</div>`
-              : nothing}
+            <div class="title-row">
+              <div class="name">${name}</div>
+              <div class="status">${status.map((s) => this._renderStatus(s))}</div>
+            </div>
+            <div class="chips">
+              ${r.lights.length
+                ? html`<span class="chip ${lightsOn ? "warm" : ""}">
+                    <ha-icon .icon=${lightsOn ? "mdi:lightbulb-on" : "mdi:lightbulb-outline"}></ha-icon>
+                    ${lightsOn ? `${lightsOn} an` : "Aus"}
+                  </span>`
+                : nothing}
+              ${temp ? html`<span class="chip"><ha-icon icon="mdi:thermometer"></ha-icon>${temp}</span>` : nothing}
+              ${hum ? html`<span class="chip"><ha-icon icon="mdi:water-percent"></ha-icon>${hum}</span>` : nothing}
+            </div>
           </div>
-          <div class="status">${status.map((s) => this._renderStatus(s))}</div>
+          <ha-icon class="chevron" icon="mdi:chevron-down"></ha-icon>
         </div>
 
-        ${temp || hum
-          ? html`<div class="climate">
-              ${temp ? this._renderTemp(temp) : nothing}
-              ${hum
-                ? html`<span class="hum"><ha-icon icon="mdi:water-percent"></ha-icon>${hum}</span>`
-                : nothing}
-            </div>`
-          : nothing}
-
-        ${r.lights.length
-          ? html`<div class="lights">${r.lights.map((id) => this._renderLight(hass.states[id]))}</div>`
-          : nothing}
+        <div class="body" ?inert=${!open}>
+          <div class="body-inner">${this._renderBody(r, name)}</div>
+        </div>
       </ha-card>
     `;
   }
 
-  /** Zahl groß, Einheit klein: "21,4 °C" → 21,4 + °C */
-  private _renderTemp(value: string): TemplateResult {
-    const m = value.match(/^(-?[\d.,]+)\s*(.*)$/);
-    return m
-      ? html`<span class="temp">${m[1]}<span class="unit">${m[2]}</span></span>`
-      : html`<span class="temp">${value}</span>`;
+  private _renderBody(r: Resolved, roomName: string): TemplateResult {
+    const hass = this.hass!;
+    const get = (ids: string[]) => ids.map((id) => hass.states[id]).filter((s): s is HassEntity => !!s);
+    const controls = get(r.controls);
+    const scenes = get(r.scenes);
+    const sensors = get(r.sensors);
+    const empty = !controls.length && !scenes.length && !sensors.length;
+
+    return html`
+      ${scenes.length
+        ? html`<div class="group">
+            <div class="label">Szenen</div>
+            <div class="scenes">${scenes.map((s) => this._renderScene(s, roomName))}</div>
+          </div>`
+        : nothing}
+      ${controls.length
+        ? html`<div class="group">
+            <div class="label">Geräte</div>
+            <div class="tiles">${controls.map((s) => this._renderTile(s, roomName))}</div>
+          </div>`
+        : nothing}
+      ${sensors.length
+        ? html`<div class="group">
+            <div class="label">Sensoren</div>
+            <div class="sensors">${sensors.map((s) => this._renderSensor(s, roomName))}</div>
+          </div>`
+        : nothing}
+      ${empty ? html`<div class="empty">Keine Geräte in diesem Raum gefunden.</div>` : nothing}
+      ${this._config!.navigation_path
+        ? html`<button class="link" @click=${this._navigate}>
+            Raum öffnen <ha-icon icon="mdi:chevron-right"></ha-icon>
+          </button>`
+        : nothing}
+    `;
   }
 
   private _renderStatus(st: HassEntity): TemplateResult {
@@ -241,43 +387,110 @@ export class JoyRoomCard extends LitElement {
     </div>`;
   }
 
-  private _renderLight(st: HassEntity | undefined): TemplateResult | typeof nothing {
-    if (!st) return nothing;
-    const on = ON_STATES.has(st.state);
+  private _renderTile(st: HassEntity, roomName: string): TemplateResult {
+    const on = isOn(st);
     const rgb = on ? (st.attributes.rgb_color as number[] | undefined) : undefined;
-    const style = rgb ? `--light-color: rgb(${rgb.join(",")})` : "";
+    const unavailable = st.state === "unavailable";
     return html`<button
-      class="light ${on ? "on" : ""}"
-      style=${style}
+      class=${classMap({ tile: true, on, unavailable })}
+      style=${rgb ? `--light-color: rgb(${rgb.join(",")})` : ""}
       title=${st.attributes.friendly_name ?? st.entity_id}
-      aria-pressed=${on ? "true" : "false"}
-      @click=${(e: Event) => this._toggle(e, st.entity_id)}
+      @click=${(e: Event) => this._tileTap(e, st)}
       @pointerdown=${(e: PointerEvent) => this._holdStart(e, st.entity_id)}
       @pointerup=${this._holdEnd}
       @pointerleave=${this._holdEnd}
       @contextmenu=${(e: Event) => e.preventDefault()}
     >
+      <span class="tile-icon"><ha-state-icon .hass=${this.hass} .stateObj=${st}></ha-state-icon></span>
+      <span class="tile-text">
+        <span class="tile-name">${this._shortName(st, roomName)}</span>
+        <span class="tile-state">${this._stateText(st)}</span>
+      </span>
+    </button>`;
+  }
+
+  private _renderScene(st: HassEntity, roomName: string): TemplateResult {
+    const fired = this._fired.has(st.entity_id);
+    return html`<button
+      class=${classMap({ scene: true, fired })}
+      title=${st.attributes.friendly_name ?? st.entity_id}
+      @click=${(e: Event) => this._activateScene(e, st.entity_id)}
+    >
       <ha-state-icon .hass=${this.hass} .stateObj=${st}></ha-state-icon>
+      <span>${this._shortName(st, roomName)}</span>
+    </button>`;
+  }
+
+  private _renderSensor(st: HassEntity, roomName: string): TemplateResult {
+    return html`<button
+      class=${classMap({ sensor: true, active: isActive(st) })}
+      @click=${(e: Event) => this._moreInfo(e, st.entity_id)}
+    >
+      <ha-state-icon .hass=${this.hass} .stateObj=${st}></ha-state-icon>
+      <span class="sensor-name">${this._shortName(st, roomName)}</span>
+      <span class="sensor-state">${this._stateText(st)}</span>
     </button>`;
   }
 
   // --- Aktionen ----------------------------------------------------------
 
-  private _onCardTap(): void {
-    const cfg = this._config!;
-    const tap = cfg.tap_action ?? (cfg.navigation_path ? { action: "navigate", navigation_path: cfg.navigation_path } : undefined);
-    if (!tap) return;
-    // HA führt die Aktion selbst aus (navigate, more-info, perform-action …).
-    fireEvent(this, "hass-action", { config: { tap_action: tap }, action: "tap" });
+  private _toggleOpen(): void {
+    this._open = !this._open;
   }
 
-  private _toggle(e: Event, entityId: string): void {
+  private _headKey(e: KeyboardEvent): void {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      this._toggleOpen();
+    }
+  }
+
+  private _navigate(e: Event): void {
+    e.stopPropagation();
+    const path = this._config!.navigation_path!;
+    fireEvent(this, "hass-action", {
+      config: { tap_action: { action: "navigate", navigation_path: path } },
+      action: "tap",
+    });
+  }
+
+  /** Antippen einer Kachel: schalten, wo das sicher geht, sonst Detail-Dialog. */
+  private _tileTap(e: Event, st: HassEntity): void {
     e.stopPropagation();
     if (this._held) {
       this._held = false;
       return;
     }
-    this.hass!.callService("homeassistant", "toggle", { entity_id: entityId });
+    const id = st.entity_id;
+    switch (domainOf(id)) {
+      case "light":
+      case "switch":
+      case "fan":
+      case "input_boolean":
+      case "humidifier":
+        this.hass!.callService("homeassistant", "toggle", { entity_id: id });
+        break;
+      case "cover":
+        this.hass!.callService("cover", "toggle", { entity_id: id });
+        break;
+      case "media_player":
+        this.hass!.callService("media_player", "media_play_pause", { entity_id: id });
+        break;
+      default:
+        // Schloss, Klima, Sauger …: lieber bewusst im Dialog bedienen.
+        this._moreInfo(e, id);
+    }
+  }
+
+  private _activateScene(e: Event, entityId: string): void {
+    e.stopPropagation();
+    this.hass!.callService("scene", "turn_on", { entity_id: entityId });
+    this._fired = new Set(this._fired).add(entityId);
+    window.setTimeout(() => {
+      const next = new Set(this._fired);
+      next.delete(entityId);
+      this._fired = next;
+    }, 1200);
   }
 
   private _moreInfo(e: Event, entityId: string): void {
@@ -285,7 +498,7 @@ export class JoyRoomCard extends LitElement {
     fireEvent(this, "hass-more-info", { entityId });
   }
 
-  /** Langes Drücken auf einen Licht-Button öffnet den Detail-Dialog. */
+  /** Langes Drücken auf eine Kachel öffnet den Detail-Dialog. */
   private _holdStart(e: PointerEvent, entityId: string): void {
     this._held = false;
     window.clearTimeout(this._holdTimer);
@@ -306,6 +519,7 @@ export class JoyRoomCard extends LitElement {
       --_text: var(--joy-text, #eef0f4);
       --_text-2: var(--joy-text-secondary, #9ba0aa);
       --_chip: var(--joy-chip, rgba(255, 255, 255, 0.06));
+      --_chip-hover: var(--joy-chip-hover, rgba(255, 255, 255, 0.1));
       --_accent: var(--joy-accent, #b9a6f2);
       --_warm: var(--joy-warm, #ffb74d);
       --_alert: var(--joy-alert, #ff8a65);
@@ -320,48 +534,55 @@ export class JoyRoomCard extends LitElement {
 
       color-scheme: dark;
       color: var(--_text);
-      height: 100%;
       box-sizing: border-box;
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
       overflow: hidden;
-      transition: border-color 0.2s, transform 0.2s;
     }
     ha-card.lit {
       --ha-card-background: radial-gradient(
           120% 90% at 0% 0%,
-          color-mix(in srgb, var(--_warm) 16%, transparent),
+          color-mix(in srgb, var(--_warm) 14%, transparent),
           transparent 65%
         ),
         var(--_surface);
     }
-    ha-card[clickable] {
-      cursor: pointer;
-    }
-    ha-card[clickable]:hover {
-      --ha-card-border-color: var(--joy-border-hover, rgba(255, 255, 255, 0.14));
-    }
-    ha-card[clickable]:active {
-      transform: scale(0.985);
+    ha-card:hover {
+      --ha-card-border-color: var(--joy-border-hover, rgba(255, 255, 255, 0.13));
     }
     .warning {
+      padding: 16px;
       color: var(--_alert);
       font-size: 14px;
     }
+    button {
+      font: inherit;
+      color: inherit;
+      border: none;
+      padding: 0;
+      margin: 0;
+      background: none;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    :focus-visible {
+      outline: 2px solid var(--_accent);
+      outline-offset: 2px;
+    }
 
-    /* Kopf */
-    .header {
+    /* Kopf = eingeklappte Ansicht */
+    .head {
       display: flex;
       align-items: center;
       gap: 12px;
-      min-width: 0;
+      padding: 14px 14px 14px 16px;
+      cursor: pointer;
+      user-select: none;
+      border-radius: var(--_radius);
+      -webkit-tap-highlight-color: transparent;
     }
     .room-icon {
       flex: none;
-      width: 42px;
-      height: 42px;
+      width: 44px;
+      height: 44px;
       border-radius: 50%;
       display: grid;
       place-items: center;
@@ -377,115 +598,266 @@ export class JoyRoomCard extends LitElement {
     .title {
       flex: 1;
       min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      height: 24px;
     }
     .name {
+      flex: 1;
+      min-width: 0;
       font-size: 17px;
       font-weight: 600;
-      line-height: 22px;
-      letter-spacing: 0.1px;
+      line-height: 20px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .sub {
-      font-size: 12.5px;
-      line-height: 16px;
-      color: var(--_text-2);
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
     }
-
-    /* Status rechts oben */
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      height: 22px;
+      padding: 0 7px 0 5px;
+      border-radius: 11px;
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      color: var(--_text-2);
+      background: var(--_chip);
+      --mdc-icon-size: 14px;
+    }
+    .chip.warm {
+      color: var(--_warm);
+      background: color-mix(in srgb, var(--_warm) 16%, transparent);
+    }
     .status {
       display: flex;
       gap: 4px;
-      align-self: flex-start;
     }
     .status-icon {
-      width: 30px;
-      height: 30px;
+      width: 24px;
+      height: 24px;
       display: grid;
       place-items: center;
       border-radius: 50%;
       color: var(--_text-2);
       background: var(--_chip);
-      --mdc-icon-size: 17px;
+      --mdc-icon-size: 15px;
       cursor: pointer;
     }
     .status-icon.active {
       color: var(--_alert);
       background: color-mix(in srgb, var(--_alert) 16%, transparent);
     }
+    .chevron {
+      flex: none;
+      color: var(--_text-2);
+      --mdc-icon-size: 22px;
+      transition: transform 0.3s ease;
+    }
+    .open .chevron {
+      transform: rotate(180deg);
+    }
 
-    /* Klima */
-    .climate {
+    /* Aufgeklappter Teil: Höhe weich animiert über grid-template-rows */
+    .body {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.3s ease;
+    }
+    .open .body {
+      grid-template-rows: 1fr;
+    }
+    .body-inner {
+      overflow: hidden;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 0 14px;
+      opacity: 0;
+      transition: opacity 0.2s ease, padding 0.3s ease;
+    }
+    .open .body-inner {
+      padding: 2px 14px 14px;
+      opacity: 1;
+      transition: opacity 0.3s ease 0.08s, padding 0.3s ease;
+    }
+    .group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .label {
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      color: var(--_text-2);
+      padding-left: 2px;
+    }
+    .empty {
+      font-size: 13px;
+      color: var(--_text-2);
+    }
+
+    /* Geräte-Kacheln */
+    .tiles {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+      gap: 8px;
+    }
+    .tile {
+      --_c: var(--light-color, var(--_warm));
       display: flex;
       align-items: center;
       gap: 10px;
+      min-width: 0;
+      padding: 8px 10px 8px 8px;
+      border-radius: 16px;
+      text-align: left;
+      background: var(--_chip);
+      transition: background-color 0.2s;
+      user-select: none;
     }
-    .temp {
-      font-size: 32px;
-      font-weight: 500;
-      line-height: 1;
-      letter-spacing: -0.5px;
-      font-variant-numeric: tabular-nums;
+    .tile:hover {
+      background: var(--_chip-hover);
     }
-    .unit {
-      font-size: 15px;
-      font-weight: 400;
-      margin-left: 2px;
+    .tile-icon {
+      flex: none;
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
       color: var(--_text-2);
-      letter-spacing: 0;
-      vertical-align: top;
+      background: rgba(255, 255, 255, 0.05);
+      --mdc-icon-size: 20px;
+      transition: color 0.2s, background-color 0.2s, box-shadow 0.2s;
     }
-    .hum {
+    .tile.on {
+      background: color-mix(in srgb, var(--_c) 12%, var(--_chip));
+    }
+    .tile.on .tile-icon {
+      color: var(--_c);
+      background: color-mix(in srgb, var(--_c) 24%, transparent);
+      box-shadow: 0 0 14px color-mix(in srgb, var(--_c) 22%, transparent);
+    }
+    .tile.unavailable {
+      opacity: 0.45;
+    }
+    .tile-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .tile-name {
+      font-size: 13.5px;
+      font-weight: 500;
+      line-height: 18px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tile-state {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--_text-2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Szenen */
+    .scenes {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      margin: 0 -14px;
+      padding: 0 14px;
+    }
+    .scene {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 14px 0 10px;
+      border-radius: 18px;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--_accent);
+      background: color-mix(in srgb, var(--_accent) 14%, transparent);
+      --mdc-icon-size: 18px;
+      transition: background-color 0.2s, transform 0.15s;
+    }
+    .scene:hover {
+      background: color-mix(in srgb, var(--_accent) 22%, transparent);
+    }
+    .scene:active {
+      transform: scale(0.96);
+    }
+    .scene.fired {
+      color: var(--_surface);
+      background: var(--_accent);
+    }
+
+    /* Sensoren */
+    .sensors {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .sensor {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 10px 0 8px;
+      border-radius: 15px;
+      font-size: 12.5px;
+      background: var(--_chip);
+      --mdc-icon-size: 16px;
+      color: var(--_text-2);
+    }
+    .sensor-name {
+      color: var(--_text);
+    }
+    .sensor.active {
+      color: var(--_alert);
+      background: color-mix(in srgb, var(--_alert) 14%, transparent);
+    }
+
+    /* Link zur Raum-Seite */
+    .link {
+      align-self: flex-end;
       display: inline-flex;
       align-items: center;
       gap: 2px;
-      height: 24px;
-      padding: 0 9px 0 6px;
-      border-radius: 12px;
-      font-size: 13px;
-      color: var(--_text-2);
-      background: var(--_chip);
-      --mdc-icon-size: 15px;
-    }
-
-    /* Licht-Buttons */
-    .lights {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: auto;
-    }
-    .light {
-      --_c: var(--light-color, var(--_warm));
-      width: 44px;
-      height: 44px;
+      height: 32px;
+      padding: 0 6px 0 12px;
       border-radius: 16px;
-      border: none;
-      padding: 0;
-      display: grid;
-      place-items: center;
-      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
       color: var(--_text-2);
+      --mdc-icon-size: 18px;
+    }
+    .link:hover {
+      color: var(--_text);
       background: var(--_chip);
-      --mdc-icon-size: 22px;
-      transition: background-color 0.2s, color 0.2s, box-shadow 0.2s;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
-    }
-    .light:hover {
-      background: rgba(255, 255, 255, 0.1);
-    }
-    .light.on {
-      color: var(--_c);
-      background: color-mix(in srgb, var(--_c) 22%, transparent);
-      box-shadow: 0 0 16px color-mix(in srgb, var(--_c) 25%, transparent);
-    }
-    .light:focus-visible,
-    .status-icon:focus-visible,
-    ha-card:focus-visible {
-      outline: 2px solid var(--_accent);
-      outline-offset: 2px;
     }
   `;
 }

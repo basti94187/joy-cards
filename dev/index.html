@@ -18,8 +18,8 @@
   }
   body { font-family: Roboto, system-ui, sans-serif; background: var(--primary-background-color); color: var(--primary-text-color); margin: 24px; }
   /* Abschnitte-Layout: 12er-Raster, Zeile 56 px, Abstand 8 px; Karte 6 Spalten x 3 Zeilen */
-  .section { display: grid; grid-template-columns: repeat(12, 1fr); grid-auto-rows: 56px; gap: 8px; max-width: 760px; }
-  .section > * { grid-column: span 6; grid-row: span 3; }
+  .section { display: grid; grid-template-columns: repeat(12, 1fr); gap: 8px; max-width: 760px; align-items: start; }
+  .section > * { grid-column: span 6; }
   .bar { margin-bottom: 16px; display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--secondary-text-color); }
   pre { color: var(--secondary-text-color); }
 </style>
@@ -65,13 +65,17 @@
   });
   customElements.define("ha-state-icon", class extends IconBase {
     set stateObj(s) {
-      const on = s.state === "on" || s.state === "playing" || s.state === "open";
+      const on = ["on", "playing", "open", "heat"].includes(s.state);
       const dc = s.attributes.device_class;
       const d = s.entity_id.split(".")[0];
       const p = s.attributes.icon ? byName(s.attributes.icon)
         : d === "light" ? (on ? mdi.mdiLightbulb : mdi.mdiLightbulbOutline)
         : d === "switch" ? (on ? mdi.mdiToggleSwitchVariant : mdi.mdiToggleSwitchVariantOff)
         : d === "media_player" ? (on ? mdi.mdiSpeakerPlay : mdi.mdiSpeaker)
+        : d === "scene" ? mdi.mdiPalette
+        : d === "cover" ? (on ? mdi.mdiWindowShutterOpen : mdi.mdiWindowShutter)
+        : d === "fan" ? (on ? mdi.mdiFan : mdi.mdiFanOff)
+        : d === "climate" ? mdi.mdiThermostat
         : dc === "window" ? (on ? mdi.mdiWindowOpenVariant : mdi.mdiWindowClosedVariant)
         : dc === "door" ? (on ? mdi.mdiDoorOpen : mdi.mdiDoorClosed)
         : dc === "motion" ? (on ? mdi.mdiMotionSensor : mdi.mdiMotionSensorOff)
@@ -86,11 +90,11 @@
   const states = Object.fromEntries([
     st("sensor.kuche_temp", "21.4", { device_class: "temperature", unit_of_measurement: "°C" }),
     st("sensor.kuche_hum", "48", { device_class: "humidity", unit_of_measurement: "%" }),
-    st("light.kuche_decke", "on", { rgb_color: [255, 180, 90], icon: "mdi:ceiling-light" }),
-    st("light.kuche_insel", "off"),
-    st("switch.kuche_led", "on", { icon: "mdi:led-strip-variant" }),
-    st("binary_sensor.kuche_fenster", "on", { device_class: "window" }),
-    st("binary_sensor.kuche_bwm", "off", { device_class: "motion" }),
+    st("light.kuche_decke", "on", { rgb_color: [255, 180, 90], icon: "mdi:ceiling-light", friendly_name: "Küche Decke", brightness: 204 }),
+    st("light.kuche_insel", "off", { friendly_name: "Küche Kochinsel" }),
+    st("switch.kuche_led", "on", { icon: "mdi:led-strip-variant", friendly_name: "Küche LED-Streifen" }),
+    st("binary_sensor.kuche_fenster", "on", { device_class: "window", friendly_name: "Küche Fenster" }),
+    st("binary_sensor.kuche_bwm", "off", { device_class: "motion", friendly_name: "Küche Bewegung" }),
     st("binary_sensor.kuche_update", "off", { device_class: "update" }),
     st("sensor.buro_t1", "20.0", { device_class: "temperature", unit_of_measurement: "°C" }),
     st("sensor.buro_t2", "22.3", { device_class: "temperature", unit_of_measurement: "°C" }),
@@ -98,7 +102,18 @@
     st("media_player.buro", "playing"),
     st("sensor.sofa_temp", "22.8", { device_class: "temperature", unit_of_measurement: "°C" }),
     st("sensor.sofa_hum", "52", { device_class: "humidity", unit_of_measurement: "%" }),
-    ...["decke", "stehlampe", "leseleuchte", "regal", "tv"].map((n, i) => st(`light.sofa_${n}`, i % 2 ? "on" : "off")),
+    ...["decke", "stehlampe", "leseleuchte", "regal", "tv"].map((n, i) => st(`light.sofa_${n}`, i % 2 ? "on" : "off", { friendly_name: "Sofa " + n[0].toUpperCase() + n.slice(1), brightness: 150 })),
+    st("scene.kuche_kochen", "2026-12-09T18:00:00", { friendly_name: "Küche Kochen", icon: "mdi:silverware-fork-knife" }),
+    st("scene.kuche_abend", "2026-12-09T18:00:00", { friendly_name: "Küche Abend", icon: "mdi:weather-night" }),
+    st("scene.sofa_film", "2026-12-09T18:00:00", { friendly_name: "Sofa Filmabend", icon: "mdi:movie-open" }),
+    st("scene.sofa_hell", "2026-12-09T18:00:00", { friendly_name: "Sofa Hell", icon: "mdi:white-balance-sunny" }),
+    st("scene.sofa_aus", "2026-12-09T18:00:00", { friendly_name: "Sofa Alles aus", icon: "mdi:power" }),
+    st("cover.sofa_rollladen", "open", { friendly_name: "Sofa Rollladen", current_position: 70 }),
+    st("media_player.sofa_tv", "paused", { friendly_name: "Sofa Fernseher", icon: "mdi:television" }),
+    st("climate.sofa", "heat", { friendly_name: "Sofa Heizung", current_temperature: 22.5 }),
+    st("binary_sensor.sofa_fenster", "off", { device_class: "window", friendly_name: "Sofa Fenster" }),
+    st("binary_sensor.sofa_bwm", "on", { device_class: "motion", friendly_name: "Sofa Bewegung" }),
+    st("fan.kuche_abzug", "off", { friendly_name: "Küche Dunstabzug" }),
   ].map((s) => [s.entity_id, s]));
   const entities = Object.fromEntries(Object.keys(states).map((id) => {
     const area = id.includes("kuche") ? "kuche" : id.includes("buro") ? "buro" : "wohnzimmer";
@@ -119,8 +134,10 @@
     callService: async (domain, service, data) => {
       // Wie in HA: neues hass-Objekt mit neuem states-Objekt, das alte bleibt unverändert.
       const s = current.states[data.entity_id];
-      current = { ...current, states: { ...current.states, [s.entity_id]: { ...s, state: s.state === "on" ? "off" : "on" } } };
       log(`${domain}.${service} ${data.entity_id}`);
+      if (domain === "scene") return;
+      const flip = { on: "off", off: "on", open: "closed", closed: "open", playing: "paused", paused: "playing" };
+      current = { ...current, states: { ...current.states, [s.entity_id]: { ...s, state: flip[s.state] ?? s.state } } };
       cards.forEach((c) => (c.hass = current));
     },
   };
@@ -130,7 +147,7 @@
   document.addEventListener("hass-more-info", (e) => log("more-info " + e.detail.entityId));
 
   const configs = [
-    { area: "kuche", navigation_path: "/dashboard-raeume/kuche" },
+    { area: "kuche", navigation_path: "/dashboard-raeume/kuche", expanded: true },
     { area: "wohnzimmer", navigation_path: "/dashboard-raeume/sofa" },
     { area: "buro", temperature: { label: "temperatur" } },
     { name: "Manuell", icon: "mdi:star", temperature: "sensor.buro_t2", lights: ["light.buro", "light.kuche_insel"], status: ["binary_sensor.kuche_bwm"], show_all_status: true },

@@ -12,7 +12,10 @@ Eigene Dashboard-Karten für Home Assistant. Alle Karten stecken in einer Datei 
 
 ### `custom:joy-room-card`
 
-Ein Raum auf einen Blick: Name und Icon, Temperatur und Luftfeuchte, Buttons für die Lichter und Symbole für auffällige Zustände (Fenster offen, Bewegung, Medien laufen …).
+Ein Raum als ein- und ausklappbare Karte.
+
+- **Eingeklappt:** Icon und Name, Status-Symbole für Auffälliges (Fenster offen, Bewegung …) und Chips für Licht („2 an“), Temperatur und Luftfeuchte.
+- **Aufgeklappt** (Kopf antippen): Szenen zum Aktivieren, Kacheln für alle Geräte (Tippen = schalten, lang drücken = Details), Sensoren und optional „Raum öffnen“.
 
 ```yaml
 type: custom:joy-room-card
@@ -24,51 +27,49 @@ navigation_path: /dashboard-raeume/kuche
 |---|---|---|
 | `area` | – | Bereich (area_id). Grundlage für die Automatik |
 | `name` | Name des Bereichs | Überschrift |
-| `icon` | Icon des Bereichs | Icon links oben |
-| `temperature` | `auto` | Temperatur-Sensor(en), mehrere werden gemittelt |
-| `humidity` | `auto` | Feuchte-Sensor(en), mehrere werden gemittelt |
-| `lights` | `auto` | Buttons zum Schalten. Tippen = an/aus, lang drücken = Details |
-| `status` | `auto` | Status-Symbole, Tippen = Details |
-| `show_all_status` | `false` | Auch unauffällige Status zeigen (Fenster zu …) |
-| `exclude` | `[]` | Entitäten, die nie erscheinen |
-| `navigation_path` | – | Kurzform: Antippen der Karte öffnet diese Seite |
-| `tap_action` | – | Beliebige HA-Aktion beim Antippen der Karte |
+| `icon` | Icon des Bereichs | Raum-Icon |
+| `temperature` | `auto` | Überblick: Temperatur-Sensor(en), mehrere werden gemittelt |
+| `humidity` | `auto` | Überblick: Feuchte-Sensor(en), mehrere werden gemittelt |
+| `lights` | `auto` | Überblick: welche Lichter für „x an“ zählen |
+| `status` | `auto` | Überblick: Status-Symbole |
+| `scenes` | `auto` | Aufgeklappt: Szenen |
+| `controls` | `auto` | Aufgeklappt: Geräte-Kacheln |
+| `sensors` | `auto` | Aufgeklappt: Sensoren |
+| `show_all_status` | `false` | im Überblick auch ruhige Status zeigen |
+| `exclude` | `[]` | Entitäten, die nirgends erscheinen |
+| `expanded` | `false` | startet aufgeklappt |
+| `navigation_path` | – | zeigt aufgeklappt „Raum öffnen“ |
 
 #### Woher die Entitäten kommen
 
-Jeder der Bereiche `temperature`, `humidity`, `lights` und `status` lässt sich einzeln einstellen:
+Jeder Teil lässt sich einzeln einstellen:
 
 ```yaml
-# auto (Standard): Regeln der Karte im Bereich `area`
-lights: auto
-
-# ausblenden
-humidity: false
-
-# manuell
-temperature: sensor.kueche_temperatur
-lights: [light.decke, light.insel, switch.led_streifen]
-
-# Filter: Label, Domain, Geräteklasse, Bereich – alles UND-verknüpft
-lights:
-  label: licht            # auch Liste: [licht, deko]
-temperature:
-  label: temperatur
-status:
-  label: [fensterkontakt, bwm]
-  area: false             # false = in allen Bereichen suchen
-  entities: [lock.haustur]  # kommt immer dazu
+lights: auto                       # Standard: Regeln der Karte im Bereich
+sensors: false                     # ausblenden
+scenes: [scene.kochen, scene.abend]  # manuell
+controls:                          # Filter, alles UND-verknüpft
+  label: [licht, steckdose]
+  domain: [light, switch]
+  area: false                      # false = in allen Bereichen suchen
+  entities: [fan.dunstabzug]       # kommt immer dazu
 ```
 
 Regeln für `auto`:
 
-| Bereich | Regel |
+| Teil | Regel |
 |---|---|
 | `temperature` / `humidity` | Der im HA-Bereich hinterlegte Sensor, sonst alle `sensor` mit passender Geräteklasse im Bereich |
 | `lights` | alle `light.*` im Bereich |
-| `status` | `binary_sensor` (Tür, Fenster, Bewegung, Anwesenheit, Wasser, Rauch, Gas, CO), `cover`, `media_player`, `lock` im Bereich |
+| `status`, `sensors` | `binary_sensor` (Tür, Fenster, Bewegung, Anwesenheit, Wasser, Rauch, Gas, CO); bei `status` zusätzlich `cover`, `media_player`, `lock` |
+| `scenes` | alle `scene.*` im Bereich |
+| `controls` | `light`, `switch`, `fan`, `cover`, `media_player`, `climate`, `humidifier`, `lock`, `vacuum`, `input_boolean` im Bereich |
 
 Versteckte Entitäten und Konfigurations-/Diagnose-Entitäten werden nie automatisch gefunden. Eine Entität gehört zu einem Bereich, wenn sie selbst oder ihr Gerät dort liegt.
+
+#### Aussehen
+
+Die Karte hat ein eigenes dunkles Design. Über ein HA-Theme lassen sich die Werte anpassen: `joy-surface`, `joy-text`, `joy-text-secondary`, `joy-chip`, `joy-chip-hover`, `joy-accent`, `joy-warm`, `joy-alert`, `joy-radius`, `joy-border`, `joy-border-hover`, `joy-shadow`.
 
 ## Entwicklung
 

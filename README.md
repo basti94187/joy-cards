@@ -45,6 +45,8 @@ navigation_path: /dashboard-raeume/kuche
 
 Alles lässt sich im Karten-Dialog von HA grafisch einstellen: Bereich, Name, Icon, Link, für jeden Teil die Quelle (Automatisch, Ausblenden, Entitäten auswählen, Nach Label) und für selbst gewählte Entitäten Name, Icon, Inhalt und Aktionen. Die Karte ist standardmäßig voll breit; die Breite lässt sich im Reiter „Layout“ ändern. Eigene Filter aus der YAML bleiben erhalten und werden als „Eigener Filter (nur YAML)“ angezeigt.
 
+Bei Status-Symbolen und Geräten lassen sich auch **Zustands-Sensoren** wählen, z. B. der Betriebszustand der Spülmaschine (`sensor.*`, `select.*`, `number.*` …). Im Überblick erscheinen sie als Symbol mit Text („Läuft“, „45 %“), aber nur, wenn der Zustand auffällt; „Bereit“, „Aus“, „Geschlossen“, 0 usw. gelten als ruhig (mit `show_all_status: true` immer). Als Geräte-Kachel zeigen sie ihren Zustand und sind farbig, solange etwas läuft; Antippen öffnet die Details.
+
 #### Einstellungen je Entität
 
 Selbst gewählte Entitäten bei Status, Szenen, Leuchten, Geräten und Sensoren können eigene Einstellungen bekommen (im Editor: Quelle „Entitäten auswählen“, dann pro Entität aufklappen):
@@ -89,7 +91,7 @@ Regeln für `auto`:
 | `lights` | alle `light.*` im Bereich |
 | `controls` | `switch`, `fan`, `cover`, `media_player`, `climate`, `humidifier`, `lock`, `vacuum`, `input_boolean` im Bereich |
 
-Steht eine Entität bei `lights`, erscheint sie nicht noch einmal bei `controls`. Ist `lights` nicht eingestellt, `controls` aber selbst gewählt, kommen die Leuchten wie bis 0.4.0 aus `controls`.
+Steht eine Entität bei `lights`, erscheint sie nicht noch einmal bei `controls`. Ist `lights` nicht eingestellt und stehen Leuchten in selbst gewählten `controls`, kommen die Leuchten wie bis 0.4.0 aus `controls`.
 
 Versteckte Entitäten und Konfigurations-/Diagnose-Entitäten werden nie automatisch gefunden. Eine Entität gehört zu einem Bereich, wenn sie selbst oder ihr Gerät dort liegt.
 

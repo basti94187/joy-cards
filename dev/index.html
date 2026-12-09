@@ -128,6 +128,8 @@
     st("binary_sensor.sofa_fenster", "off", { device_class: "window", friendly_name: "Sofa Fenster" }),
     st("binary_sensor.sofa_bwm", "on", { device_class: "motion", friendly_name: "Sofa Bewegung" }),
     st("fan.kuche_abzug", "off", { friendly_name: "Küche Dunstabzug" }),
+    st("sensor.kuche_spuelmaschine", "run", { device_class: "enum", friendly_name: "Spülmaschine Betriebszustand", icon: "mdi:dishwasher" }),
+    st("sensor.kuche_spuelmaschine_fortschritt", "45", { unit_of_measurement: "%", friendly_name: "Spülmaschine Fortschritt" }),
     // Energie (wie das Energie-Dashboard auf Sommerweg, aber mit Fantasie-IDs)
     st("sensor.netz_leistung", "-420", { device_class: "power", unit_of_measurement: "W", friendly_name: "Netz Leistung" }),
     st("sensor.netz_bezug", "6300", { device_class: "energy", unit_of_measurement: "kWh" }),

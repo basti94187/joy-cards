@@ -12,8 +12,26 @@ export { ROOM_CARD_TAG };
 /** Gefundene Entitäten je Teil, dazu die Leuchten aus den Geräten für den Überblick. */
 type Resolved = Record<SlotName, string[]>;
 
+/**
+ * Entitäten, deren Zustand ein Wert oder Text ist (z. B. Betriebszustand der Spülmaschine, Fortschritt in %).
+ * Sie zeigen im Überblick ihren Zustand als Text und schalten beim Antippen nichts.
+ */
+const VALUE_DOMAINS = new Set(["sensor", "select", "input_select", "number", "input_number", "input_text", "text", "counter", "timer", "event"]);
+export const isValueEntity = (entityId: string) => VALUE_DOMAINS.has(domainOf(entityId));
+
+/** Zustände, die als „ruhig“ gelten (Gerät bereit, aus, nichts los). */
+const IDLE_STATES = new Set([
+  "", "off", "idle", "standby", "inactive", "ready", "none", "closed", "locked", "docked", "paused",
+  "unavailable", "unknown", "aus", "bereit", "inaktiv", "geschlossen", "0",
+]);
+
 /** Fällt der Zustand auf (offen, Bewegung, läuft …)? */
 function isActive(st: HassEntity): boolean {
+  if (isValueEntity(st.entity_id)) {
+    const s = String(st.state).toLowerCase();
+    const n = Number(s);
+    return !IDLE_STATES.has(s) && !(s !== "" && !isNaN(n) && n === 0);
+  }
   switch (domainOf(st.entity_id)) {
     case "cover":
       return ["open", "opening", "closing"].includes(st.state);
@@ -59,6 +77,15 @@ const STATE_DE: Record<string, string> = {
   auto: "Auto",
   cleaning: "Saugt",
   docked: "Angedockt",
+  // Haushaltsgeräte (Home Connect u. a.), nur Rückfall – in HA übersetzt formatEntityState
+  run: "Läuft",
+  ready: "Bereit",
+  finished: "Fertig",
+  inactive: "Inaktiv",
+  delayed_start: "Startet später",
+  pause: "Pause",
+  action_required: "Aktion nötig",
+  error: "Fehler",
   unavailable: "Nicht verfügbar",
   unknown: "Unbekannt",
 };
@@ -141,11 +168,11 @@ export class JoyRoomCard extends LitElement {
     }
 
     const allControls = slot("controls");
-    // Ohne eigene Leuchten-Einstellung, aber mit selbst gewählten Geräten: Leuchten wie bis 0.4.0 aus den Geräten.
+    // Ohne eigene Leuchten-Einstellung, aber mit Leuchten in den selbst gewählten Geräten:
+    // Leuchten wie bis 0.4.0 aus den Geräten. Sonst der Abschnitt „Leuchten“ (auto = light.* im Bereich).
+    const lightsInControls = allControls.filter((id) => domainOf(id) === "light");
     const lights =
-      isAuto(cfg.lights) && !isAuto(cfg.controls)
-        ? allControls.filter((id) => domainOf(id) === "light")
-        : slot("lights");
+      isAuto(cfg.lights) && !isAuto(cfg.controls) && lightsInControls.length ? lightsInControls : slot("lights");
     // Was schon bei den Leuchten steht, nicht noch einmal bei den Geräten zeigen.
     const controls = allControls.filter((id) => !lights.includes(id));
     this._resolved = {
@@ -264,6 +291,8 @@ export class JoyRoomCard extends LitElement {
           return on ? "Alarm" : "OK";
       }
     }
+    const unit = st.attributes.unit_of_measurement;
+    if (unit && !isNaN(Number(st.state))) return `${st.state} ${unit}`;
     return STATE_DE[st.state] ?? st.state;
   }
 
@@ -382,12 +411,17 @@ export class JoyRoomCard extends LitElement {
   }
 
   private _renderStatus(st: HassEntity): TemplateResult {
+    // Wert-Entitäten (z. B. Betriebszustand) zeigen ihren Zustand als kurzen Text neben dem Icon.
+    const withText = isValueEntity(st.entity_id) || this._opts[st.entity_id]?.state_content !== undefined;
+    const name = this._opts[st.entity_id]?.name ?? st.attributes.friendly_name ?? st.entity_id;
+    const text = withText ? this._secondary(st) : "";
     return html`<div
-      class="status-icon ${isActive(st) ? "active" : ""}"
-      title=${this._opts[st.entity_id]?.name ?? st.attributes.friendly_name ?? st.entity_id}
+      class="status-icon ${isActive(st) ? "active" : ""} ${text ? "pill" : ""}"
+      title=${text ? `${name}: ${text}` : name}
       @click=${(e: Event) => this._act(e, st.entity_id, "tap", () => this._moreInfo(e, st.entity_id))}
     >
       <ha-state-icon .hass=${this.hass} .stateObj=${st} .icon=${this._opts[st.entity_id]?.icon}></ha-state-icon>
+      ${text ? html`<span class="status-text">${text}</span>` : nothing}
     </div>`;
   }
 
@@ -706,6 +740,20 @@ export class JoyRoomCard extends LitElement {
     .status-icon.active {
       color: var(--_alert);
       background: color-mix(in srgb, var(--_alert) 16%, transparent);
+    }
+    .status-icon.pill {
+      width: auto;
+      max-width: 140px;
+      display: inline-flex;
+      gap: 4px;
+      padding: 0 8px 0 5px;
+      border-radius: 12px;
+    }
+    .status-text {
+      font-size: 11.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .lights-off {
       flex: none;

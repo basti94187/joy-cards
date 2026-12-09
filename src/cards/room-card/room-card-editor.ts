@@ -5,7 +5,7 @@
 import { entityIds, entityOptions, isEntityList, type EntityItem } from "../../shared/resolve";
 import { ensureHaForm } from "../../shared/ha-form";
 import { fireEvent, type HomeAssistant } from "../../shared/types";
-import { ROOM_CARD_EDITOR_TAG, SLOT_NAMES, STATUS_CLASSES, CONTROL_DOMAINS, type RoomCardConfig, type SlotName } from "./room-card-const";
+import { ROOM_CARD_EDITOR_TAG, SLOT_NAMES, STATUS_CLASSES, type RoomCardConfig, type SlotName } from "./room-card-const";
 
 type Mode = "auto" | "off" | "entities" | "label" | "custom";
 type FormData = Record<string, unknown>;
@@ -20,14 +20,11 @@ interface SlotMeta {
 const SLOTS: Record<SlotName, SlotMeta> = {
   temperature: { title: "Temperatur", icon: "mdi:thermometer", filter: { domain: "sensor", device_class: "temperature" } },
   humidity: { title: "Luftfeuchte", icon: "mdi:water-percent", filter: { domain: "sensor", device_class: "humidity" } },
-  status: {
-    title: "Status-Symbole",
-    icon: "mdi:alert-circle-outline",
-    filter: { domain: ["binary_sensor", "cover", "media_player", "lock"] },
-  },
+  // Bei selbst gewählten Entitäten ist jede Domain erlaubt, z. B. auch der Betriebszustand der Spülmaschine (sensor).
+  status: { title: "Status-Symbole", icon: "mdi:alert-circle-outline", filter: {} },
   scenes: { title: "Szenen", icon: "mdi:palette", filter: { domain: "scene" } },
   lights: { title: "Leuchten (zählen auch im Überblick)", icon: "mdi:lightbulb-group", filter: { domain: ["light", "switch"] } },
-  controls: { title: "Geräte", icon: "mdi:devices", filter: { domain: CONTROL_DOMAINS } },
+  controls: { title: "Geräte", icon: "mdi:devices", filter: {} },
   sensors: { title: "Sensoren", icon: "mdi:motion-sensor", filter: { domain: "binary_sensor", device_class: STATUS_CLASSES } },
 };
 
@@ -226,7 +223,8 @@ export function buildSchema(data: FormData, hass?: HomeAssistant): unknown[] {
       },
     ];
     if (mode === "entities") {
-      inner.push({ name: `${slot}_entities`, selector: { entity: { multiple: true, filter: meta.filter } } });
+      const hasFilter = Object.keys(meta.filter).length > 0;
+      inner.push({ name: `${slot}_entities`, selector: { entity: hasFilter ? { multiple: true, filter: meta.filter } : { multiple: true } } });
       if (WITH_OPTIONS.includes(slot)) {
         for (const id of asList(data[`${slot}_entities`])) inner.push(entitySchema(slot, id));
       }

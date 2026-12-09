@@ -147,11 +147,13 @@
     },
     callService: async (domain, service, data) => {
       // Wie in HA: neues hass-Objekt mit neuem states-Objekt, das alte bleibt unverändert.
-      const s = current.states[data.entity_id];
-      log(`${domain}.${service} ${data.entity_id}`);
+      log(`${domain}.${service} ${[].concat(data.entity_id).join(", ")}`);
       if (domain === "scene") return;
       const flip = { on: "off", off: "on", open: "closed", closed: "open", playing: "paused", paused: "playing" };
-      current = { ...current, states: { ...current.states, [s.entity_id]: { ...s, state: flip[s.state] ?? s.state } } };
+      const next = (s) => (service === "turn_off" ? "off" : service === "turn_on" ? "on" : flip[s.state] ?? s.state);
+      const states = { ...current.states };
+      for (const id of [].concat(data.entity_id)) states[id] = { ...states[id], state: next(states[id]) };
+      current = { ...current, states };
       cards.forEach((c) => (c.hass = current));
     },
   };

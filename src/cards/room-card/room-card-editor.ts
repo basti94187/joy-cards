@@ -44,6 +44,7 @@ const LABELS: Record<string, string> = {
   navigation_path: "Seite für „Raum öffnen“",
   expanded: "Beim Laden aufgeklappt",
   show_all_status: "Im Überblick auch ruhige Status zeigen",
+  lights_off_button: "Button „Alle Leuchten aus“",
   exclude: "Nie anzeigen",
 };
 
@@ -52,6 +53,7 @@ const HELPERS: Record<string, string> = {
   name: "Leer lassen für den Namen des Bereichs.",
   navigation_path: "z. B. /dashboard-raeume/kueche. Leer lassen, dann gibt es keinen Link.",
   exclude: "Diese Entitäten erscheinen nirgends, auch nicht automatisch.",
+  lights_off_button: "Erscheint im eingeklappten Zustand, sobald eine Leuchte aus den Geräten an ist.",
 };
 
 /** Teile, deren selbst gewählte Entitäten eigene Einstellungen bekommen können */
@@ -100,6 +102,7 @@ export function toForm(config: RoomCardConfig): FormData {
     navigation_path: config.navigation_path,
     expanded: config.expanded ?? false,
     show_all_status: config.show_all_status ?? false,
+    lights_off_button: config.lights_off_button ?? true,
     exclude: config.exclude ?? [],
   };
   for (const slot of SLOT_NAMES) {
@@ -144,6 +147,9 @@ export function fromForm(data: FormData, original: RoomCardConfig): RoomCardConf
   else delete config.expanded;
   if (data.show_all_status) config.show_all_status = true;
   else delete config.show_all_status;
+  // Standard ist an, deshalb nur das Ausschalten speichern.
+  if (data.lights_off_button === false) config.lights_off_button = false;
+  else delete config.lights_off_button;
 
   for (const slot of SLOT_NAMES) {
     const mode = (data[`${slot}_mode`] as Mode | undefined) ?? "auto";
@@ -254,6 +260,7 @@ export function buildSchema(data: FormData, hass?: HomeAssistant): unknown[] {
         slotSchema("humidity"),
         slotSchema("status"),
         { name: "show_all_status", selector: { boolean: {} } },
+        { name: "lights_off_button", selector: { boolean: {} } },
       ],
     },
     {

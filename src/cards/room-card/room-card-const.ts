@@ -27,6 +27,8 @@ export interface RoomCardConfig {
   navigation_path?: string;
   /** Im Überblick auch ruhige Status zeigen (Fenster zu, keine Bewegung …). */
   show_all_status?: boolean;
+  /** Button „Alle Leuchten aus“ im eingeklappten Zustand (Standard: an). Erscheint nur, wenn eine Leuchte an ist. */
+  lights_off_button?: boolean;
 }
 
 export type SlotName = "temperature" | "humidity" | "status" | "controls" | "scenes" | "sensors";

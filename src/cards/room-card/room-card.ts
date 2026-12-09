@@ -309,6 +309,16 @@ export class JoyRoomCard extends LitElement {
               ${hum ? html`<span class="chip"><ha-icon icon="mdi:water-percent"></ha-icon>${hum}</span>` : nothing}
             </div>
           </div>
+          ${cfg.lights_off_button !== false && lightsOn > 0
+            ? html`<button
+                class="lights-off"
+                title="Alle Leuchten ausschalten"
+                aria-label="Alle Leuchten ausschalten"
+                @click=${(e: Event) => this._allLightsOff(e, r.lights)}
+              >
+                <ha-icon icon="mdi:lightbulb-group-off-outline"></ha-icon>
+              </button>`
+            : nothing}
           <ha-icon class="chevron" icon="mdi:chevron-down"></ha-icon>
         </div>
 
@@ -465,6 +475,13 @@ export class JoyRoomCard extends LitElement {
         // Schloss, Klima, Sauger …: lieber bewusst im Dialog bedienen.
         this._moreInfo(e, id);
     }
+  }
+
+  /** Schaltet alle Leuchten der Karte aus, die gerade an sind. Klappt die Karte dabei nicht auf. */
+  private _allLightsOff(e: Event, lights: string[]): void {
+    e.stopPropagation();
+    const on = lights.filter((id) => this.hass!.states[id]?.state === "on");
+    if (on.length) this.hass!.callService("light", "turn_off", { entity_id: on });
   }
 
   private _activateScene(_e: Event, entityId: string): void {
@@ -672,6 +689,24 @@ export class JoyRoomCard extends LitElement {
     .status-icon.active {
       color: var(--_alert);
       background: color-mix(in srgb, var(--_alert) 16%, transparent);
+    }
+    .lights-off {
+      flex: none;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      color: var(--_warm);
+      background: color-mix(in srgb, var(--_warm) 16%, transparent);
+      --mdc-icon-size: 20px;
+      transition: background-color 0.2s, transform 0.15s;
+    }
+    .lights-off:hover {
+      background: color-mix(in srgb, var(--_warm) 26%, transparent);
+    }
+    .lights-off:active {
+      transform: scale(0.92);
     }
     .chevron {
       flex: none;

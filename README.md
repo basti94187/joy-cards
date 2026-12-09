@@ -14,7 +14,7 @@ Eigene Dashboard-Karten für Home Assistant. Alle Karten stecken in einer Datei 
 
 Ein Raum als ein- und ausklappbare Karte.
 
-- **Eingeklappt:** Icon und Name, Status-Symbole für Auffälliges (Fenster offen, Bewegung …) und Chips für Licht („2 an“), Temperatur und Luftfeuchte.
+- **Eingeklappt:** Icon und Name, Status-Symbole für Auffälliges (Fenster offen, Bewegung …), Chips für Licht („2 an“), Temperatur und Luftfeuchte. Ist eine Leuchte an, erscheint ein Button „Alle Leuchten aus“.
 - **Aufgeklappt** (Kopf antippen): Szenen zum Aktivieren, Kacheln für alle Geräte (Tippen = schalten, lang drücken = Details), Sensoren und optional „Raum öffnen“.
 
 ```yaml
@@ -35,6 +35,7 @@ navigation_path: /dashboard-raeume/kuche
 | `controls` | `auto` | Aufgeklappt: Geräte-Kacheln. Die Leuchten darunter zählen auch für „x an“ im Überblick |
 | `sensors` | `auto` | Aufgeklappt: Sensoren |
 | `show_all_status` | `false` | im Überblick auch ruhige Status zeigen |
+| `lights_off_button` | `true` | Button „Alle Leuchten aus“ im eingeklappten Zustand, nur sichtbar, wenn eine Leuchte an ist |
 | `exclude` | `[]` | Entitäten, die nirgends erscheinen |
 | `expanded` | `false` | startet aufgeklappt |
 | `navigation_path` | – | zeigt aufgeklappt „Raum öffnen“ |

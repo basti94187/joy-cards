@@ -212,17 +212,31 @@ function computeHelper(item: { name: string }): string | undefined {
   return HELPERS[item.name];
 }
 
-/** <ha-form> wird von HA erst bei Bedarf geladen. Ein eingebauter Karten-Editor zieht es nach. */
-async function ensureHaForm(): Promise<void> {
-  if (customElements.get("ha-form")) return;
-  try {
-    const helpers = await (window as any).loadCardHelpers?.();
-    const card = await helpers?.createCardElement({ type: "entities", entities: [] });
-    await card?.constructor?.getConfigElement?.();
-  } catch {
-    // Ohne ha-form bleibt nur YAML; HA zeigt das dann selbst an.
+/**
+ * <ha-form> lädt HA erst bei Bedarf. Die Editoren der eingebauten Karten ziehen es nach.
+ * Gibt false zurück, wenn es nach 5 s noch fehlt; dann zeigt der Editor einen Hinweis statt leer zu bleiben.
+ */
+async function ensureHaForm(): Promise<boolean> {
+  if (customElements.get("ha-form")) return true;
+  const tryLoad = async (load: () => Promise<unknown>) => {
+    try {
+      await load();
+    } catch {
+      // nächster Versuch
+    }
+  };
+  // 1. Tile-Karte ist immer geladen, ihr Editor importiert ha-form.
+  await tryLoad(async () => (customElements.get("hui-tile-card") as any)?.getConfigElement?.());
+  // 2. Über die Karten-Helfer eine eingebaute Karte erzeugen und deren Editor laden.
+  if (!customElements.get("ha-form")) {
+    await tryLoad(async () => {
+      const helpers = await (window as any).loadCardHelpers?.();
+      const card = await helpers?.createCardElement({ type: "tile", entity: "sun.sun" });
+      await (card?.constructor as any)?.getConfigElement?.();
+    });
   }
-  await customElements.whenDefined("ha-form");
+  const timeout = new Promise<false>((resolve) => window.setTimeout(() => resolve(false), 5000));
+  return Promise.race([customElements.whenDefined("ha-form").then(() => true as const), timeout]);
 }
 
 export class JoyRoomCardEditor extends HTMLElement {
@@ -246,7 +260,12 @@ export class JoyRoomCardEditor extends HTMLElement {
 
   private async _render(): Promise<void> {
     if (!this._config) return;
-    await ensureHaForm();
+    if (!(await ensureHaForm())) {
+      this.innerHTML =
+        '<p style="padding:8px 0;color:var(--error-color)">Der visuelle Editor konnte nicht geladen werden. ' +
+        "Bitte den Code-Editor (YAML) nutzen und den Browser-Cache leeren.</p>";
+      return;
+    }
     if (!this._form) {
       this._form = document.createElement("ha-form") as HTMLElement & Record<string, any>;
       this._form.computeLabel = computeLabel;

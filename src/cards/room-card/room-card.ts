@@ -9,7 +9,8 @@ import "./room-card-editor";
 
 export { ROOM_CARD_TAG };
 
-type Resolved = Record<SlotName, string[]>;
+/** Gefundene Entitäten je Teil, dazu die Leuchten aus den Geräten für den Überblick. */
+type Resolved = Record<SlotName, string[]> & { lights: string[] };
 
 /** Fällt der Zustand auf (offen, Bewegung, läuft …)? */
 function isActive(st: HassEntity): boolean {
@@ -130,12 +131,14 @@ export class JoyRoomCard extends LitElement {
       );
     }
 
+    const controls = slot("controls");
     this._resolved = {
+      // Leuchten im Überblick = Leuchten unter den Geräten (eine Auswahl für beides).
+      lights: controls.filter((id) => domainOf(id) === "light"),
       temperature: climate("temperature", area?.temperature_entity_id),
       humidity: climate("humidity", area?.humidity_entity_id),
-      lights: slot("lights"),
       status,
-      controls: slot("controls"),
+      controls,
       scenes: slot("scenes"),
       sensors: slot("sensors"),
     };

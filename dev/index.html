@@ -164,7 +164,7 @@
     { area: "kuche", navigation_path: "/dashboard-raeume/kuche", expanded: true },
     { area: "wohnzimmer", navigation_path: "/dashboard-raeume/sofa" },
     { area: "buro", temperature: { label: "temperatur" } },
-    { name: "Manuell", icon: "mdi:star", temperature: "sensor.buro_t2", lights: ["light.buro", "light.kuche_insel"], status: ["binary_sensor.kuche_bwm"], show_all_status: true },
+    { name: "Manuell", icon: "mdi:star", temperature: "sensor.buro_t2", controls: ["light.buro", "light.kuche_insel"], status: ["binary_sensor.kuche_bwm"], show_all_status: true },
     { area: "gibtsnicht" },
   ];
   const cards = configs.map((c) => {

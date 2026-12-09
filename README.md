@@ -30,10 +30,9 @@ navigation_path: /dashboard-raeume/kuche
 | `icon` | Icon des Bereichs | Raum-Icon |
 | `temperature` | `auto` | Überblick: Temperatur-Sensor(en), mehrere werden gemittelt |
 | `humidity` | `auto` | Überblick: Feuchte-Sensor(en), mehrere werden gemittelt |
-| `lights` | `auto` | Überblick: welche Lichter für „x an“ zählen |
 | `status` | `auto` | Überblick: Status-Symbole |
 | `scenes` | `auto` | Aufgeklappt: Szenen |
-| `controls` | `auto` | Aufgeklappt: Geräte-Kacheln |
+| `controls` | `auto` | Aufgeklappt: Geräte-Kacheln. Die Leuchten darunter zählen auch für „x an“ im Überblick |
 | `sensors` | `auto` | Aufgeklappt: Sensoren |
 | `show_all_status` | `false` | im Überblick auch ruhige Status zeigen |
 | `exclude` | `[]` | Entitäten, die nirgends erscheinen |
@@ -49,7 +48,7 @@ Alles lässt sich im Karten-Dialog von HA grafisch einstellen: Bereich, Name, Ic
 Jeder Teil lässt sich einzeln einstellen:
 
 ```yaml
-lights: auto                       # Standard: Regeln der Karte im Bereich
+controls: auto                     # Standard: Regeln der Karte im Bereich
 sensors: false                     # ausblenden
 scenes: [scene.kochen, scene.abend]  # manuell
 controls:                          # Filter, alles UND-verknüpft
@@ -64,7 +63,6 @@ Regeln für `auto`:
 | Teil | Regel |
 |---|---|
 | `temperature` / `humidity` | Der im HA-Bereich hinterlegte Sensor, sonst alle `sensor` mit passender Geräteklasse im Bereich |
-| `lights` | alle `light.*` im Bereich |
 | `status`, `sensors` | `binary_sensor` (Tür, Fenster, Bewegung, Anwesenheit, Wasser, Rauch, Gas, CO); bei `status` zusätzlich `cover`, `media_player`, `lock` |
 | `scenes` | alle `scene.*` im Bereich |
 | `controls` | `light`, `switch`, `fan`, `cover`, `media_player`, `climate`, `humidifier`, `lock`, `vacuum`, `input_boolean` im Bereich |

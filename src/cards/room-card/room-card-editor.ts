@@ -18,14 +18,13 @@ interface SlotMeta {
 const SLOTS: Record<SlotName, SlotMeta> = {
   temperature: { title: "Temperatur", icon: "mdi:thermometer", filter: { domain: "sensor", device_class: "temperature" } },
   humidity: { title: "Luftfeuchte", icon: "mdi:water-percent", filter: { domain: "sensor", device_class: "humidity" } },
-  lights: { title: "Lichter im Überblick", icon: "mdi:lightbulb-group", filter: { domain: ["light", "switch"] } },
   status: {
     title: "Status-Symbole",
     icon: "mdi:alert-circle-outline",
     filter: { domain: ["binary_sensor", "cover", "media_player", "lock"] },
   },
   scenes: { title: "Szenen", icon: "mdi:palette", filter: { domain: "scene" } },
-  controls: { title: "Geräte", icon: "mdi:devices", filter: { domain: CONTROL_DOMAINS } },
+  controls: { title: "Geräte (Leuchten daraus zählen im Überblick)", icon: "mdi:devices", filter: { domain: CONTROL_DOMAINS } },
   sensors: { title: "Sensoren", icon: "mdi:motion-sensor", filter: { domain: "binary_sensor", device_class: STATUS_CLASSES } },
 };
 
@@ -92,6 +91,8 @@ export function toForm(config: RoomCardConfig): FormData {
 /** Formulardaten → Konfiguration. Unbekannte Schlüssel und YAML-Filter bleiben erhalten. */
 export function fromForm(data: FormData, original: RoomCardConfig): RoomCardConfig {
   const config: Record<string, unknown> = { ...original };
+  // Bis 0.1.2 gab es eine eigene Leuchten-Auswahl; sie kommt jetzt aus den Geräten.
+  delete config.lights;
 
   const setOrDelete = (key: string, value: unknown) => {
     const empty = value === undefined || value === "" || (Array.isArray(value) && value.length === 0);
@@ -178,7 +179,6 @@ export function buildSchema(data: FormData): unknown[] {
       schema: [
         slotSchema("temperature"),
         slotSchema("humidity"),
-        slotSchema("lights"),
         slotSchema("status"),
         { name: "show_all_status", selector: { boolean: {} } },
       ],

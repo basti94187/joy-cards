@@ -2,6 +2,7 @@
 // deshalb sieht er aus wie die Editoren der eingebauten Karten.
 // Bewusst ohne Lit: so lässt er sich auch einzeln laden.
 
+import { entityIds, entityOptions, isEntityList, type EntityItem } from "../../shared/resolve";
 import { fireEvent, type HomeAssistant } from "../../shared/types";
 import { ROOM_CARD_EDITOR_TAG, SLOT_NAMES, STATUS_CLASSES, CONTROL_DOMAINS, type RoomCardConfig, type SlotName } from "./room-card-const";
 
@@ -53,13 +54,36 @@ const HELPERS: Record<string, string> = {
   exclude: "Diese Entitäten erscheinen nirgends, auch nicht automatisch.",
 };
 
+/** Teile, deren selbst gewählte Entitäten eigene Einstellungen bekommen können */
+const WITH_OPTIONS: SlotName[] = ["status", "scenes", "controls", "sensors"];
+/** Einstellungen je Entität, in dieser Reihenfolge im Editor */
+const OPTION_KEYS = ["name", "icon", "state_content", "tap_action", "hold_action"] as const;
+type OptionKey = (typeof OPTION_KEYS)[number];
+
+const OPTION_LABELS: Record<OptionKey, string> = {
+  name: "Name",
+  icon: "Icon",
+  state_content: "Angezeigter Inhalt",
+  tap_action: "Beim Tippen",
+  hold_action: "Beim Halten",
+};
+const OPTION_HELPERS: Partial<Record<OptionKey, string>> = {
+  name: "Leer lassen für den Namen der Entität.",
+  state_content: "Leer lassen für den Zustand (bei Leuchten mit Helligkeit).",
+  tap_action: "Leer lassen für den Standard: schalten bzw. Szene aktivieren, sonst Details.",
+  hold_action: "Leer lassen für den Standard: Details öffnen.",
+};
+
+/** Formular-Schlüssel einer Einstellung: "controls|light.decke|name" */
+const optKey = (slot: SlotName, id: string, key: string) => `${slot}|${id}|${key}`;
+
 const asList = (v: unknown): string[] => (v === undefined ? [] : Array.isArray(v) ? (v as string[]) : [v as string]);
 
 /** Welche Form hat ein Slot in der Konfiguration? */
 export function slotMode(value: unknown): Mode {
   if (value === undefined || value === "auto") return "auto";
   if (value === false) return "off";
-  if (typeof value === "string" || Array.isArray(value)) return "entities";
+  if (isEntityList(value)) return "entities";
   if (value && typeof value === "object") {
     const keys = Object.keys(value);
     if (keys.length > 0 && keys.every((k) => k === "label")) return "label";
@@ -82,7 +106,18 @@ export function toForm(config: RoomCardConfig): FormData {
     const v = config[slot];
     const mode = slotMode(v);
     data[`${slot}_mode`] = mode;
-    if (mode === "entities") data[`${slot}_entities`] = asList(v as string | string[]);
+    if (mode === "entities") {
+      const ids = entityIds(v as string | EntityItem | Array<string | EntityItem>);
+      const opts = entityOptions(v);
+      data[`${slot}_entities`] = ids;
+      for (const id of ids) {
+        data[optKey(slot, id, "entity")] = id; // für die Auswahl-Felder (Icon, Inhalt), die die Entität kennen müssen
+        for (const k of OPTION_KEYS) {
+          const val = opts[id]?.[k];
+          if (val !== undefined) data[optKey(slot, id, k)] = val;
+        }
+      }
+    }
     if (mode === "label") data[`${slot}_labels`] = asList((v as { label: string | string[] }).label);
   }
   return data;
@@ -119,9 +154,21 @@ export function fromForm(data: FormData, original: RoomCardConfig): RoomCardConf
       case "off":
         config[slot] = false;
         break;
-      case "entities":
-        config[slot] = asList(data[`${slot}_entities`] as string[] | undefined);
+      case "entities": {
+        const ids = asList(data[`${slot}_entities`] as string[] | undefined);
+        config[slot] = ids.map((id) => {
+          if (!WITH_OPTIONS.includes(slot)) return id;
+          const item: EntityItem = { entity: id };
+          for (const k of OPTION_KEYS) {
+            const val = data[optKey(slot, id, k)];
+            const empty = val === undefined || val === "" || (Array.isArray(val) && val.length === 0);
+            if (!empty) (item as unknown as Record<string, unknown>)[k] = val;
+          }
+          // Ohne eigene Einstellungen bleibt es eine einfache Entitäts-ID.
+          return Object.keys(item).length > 1 ? item : id;
+        });
         break;
+      }
       case "label":
         config[slot] = { label: asList(data[`${slot}_labels`] as string[] | undefined) };
         break;
@@ -135,7 +182,30 @@ export function fromForm(data: FormData, original: RoomCardConfig): RoomCardConf
 }
 
 /** Formular-Schema, abhängig von den gewählten Modi. */
-export function buildSchema(data: FormData): unknown[] {
+export function buildSchema(data: FormData, hass?: HomeAssistant): unknown[] {
+  /** Aufklappbarer Bereich mit den Einstellungen einer Entität */
+  const entitySchema = (slot: SlotName, id: string) => {
+    const name = hass?.states[id]?.attributes.friendly_name ?? id;
+    const custom = OPTION_KEYS.some((k) => data[optKey(slot, id, k)] !== undefined);
+    return {
+      type: "expandable",
+      flatten: true,
+      title: custom ? `${name} (angepasst)` : name,
+      icon: "mdi:tune-variant",
+      schema: [
+        { name: optKey(slot, id, "name"), selector: { text: {} } },
+        { name: optKey(slot, id, "icon"), selector: { icon: {} }, context: { icon_entity: optKey(slot, id, "entity") } },
+        {
+          name: optKey(slot, id, "state_content"),
+          selector: { ui_state_content: {} },
+          context: { filter_entity: optKey(slot, id, "entity") },
+        },
+        { name: optKey(slot, id, "tap_action"), selector: { ui_action: {} } },
+        { name: optKey(slot, id, "hold_action"), selector: { ui_action: {} } },
+      ],
+    };
+  };
+
   const slotSchema = (slot: SlotName) => {
     const meta = SLOTS[slot];
     const mode = data[`${slot}_mode`] as Mode;
@@ -151,6 +221,9 @@ export function buildSchema(data: FormData): unknown[] {
     ];
     if (mode === "entities") {
       inner.push({ name: `${slot}_entities`, selector: { entity: { multiple: true, filter: meta.filter } } });
+      if (WITH_OPTIONS.includes(slot)) {
+        for (const id of asList(data[`${slot}_entities`])) inner.push(entitySchema(slot, id));
+      }
     }
     if (mode === "label") {
       inner.push({ name: `${slot}_labels`, selector: { label: { multiple: true } } });
@@ -204,6 +277,7 @@ function computeLabel(item: { name?: string; title?: string }): string {
   const n = item.name;
   if (!n) return item.title ?? "";
   if (LABELS[n]) return LABELS[n];
+  if (n.includes("|")) return OPTION_LABELS[n.split("|")[2] as OptionKey] ?? n;
   if (n.endsWith("_mode")) return "Quelle";
   if (n.endsWith("_entities")) return "Entitäten";
   if (n.endsWith("_labels")) return "Labels";
@@ -211,7 +285,10 @@ function computeLabel(item: { name?: string; title?: string }): string {
 }
 
 function computeHelper(item: { name?: string }): string | undefined {
-  return item.name ? HELPERS[item.name] : undefined;
+  const n = item.name;
+  if (!n) return undefined;
+  if (n.includes("|")) return OPTION_HELPERS[n.split("|")[2] as OptionKey];
+  return HELPERS[n];
 }
 
 /**
@@ -278,7 +355,7 @@ export class JoyRoomCardEditor extends HTMLElement {
     const data = toForm(this._config);
     this._form.hass = this._hass;
     this._form.data = data;
-    this._form.schema = buildSchema(data);
+    this._form.schema = buildSchema(data, this._hass);
   }
 
   private _valueChanged(e: CustomEvent): void {
@@ -290,7 +367,7 @@ export class JoyRoomCardEditor extends HTMLElement {
     // Schema neu, weil sich ein Modus geändert haben kann (z. B. Auswahlfeld einblenden).
     if (this._form) {
       this._form.data = toForm(config);
-      this._form.schema = buildSchema(this._form.data);
+      this._form.schema = buildSchema(this._form.data, this._hass);
     }
     fireEvent(this, "config-changed", { config });
   }

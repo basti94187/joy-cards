@@ -14,16 +14,49 @@ export interface SlotFilter {
   entities?: string[];
 }
 
+/** Eine selbst gewählte Entität mit eigenen Einstellungen. */
+export interface EntityItem {
+  entity: string;
+  /** Eigener Name statt des Entitätsnamens */
+  name?: string;
+  icon?: string;
+  /** Was unter dem Namen steht, wie bei der Tile-Karte: "state", "last_changed", Attributname … Leere Liste = nichts */
+  state_content?: string | string[];
+  tap_action?: Record<string, unknown>;
+  hold_action?: Record<string, unknown>;
+}
+
 /**
  * Wie ein Kartenbereich befüllt wird:
  * - "auto" (Standard): Regeln der Karte, bezogen auf den Bereich
  * - false: ausblenden
- * - "sensor.x" oder ["light.a", "light.b"]: genau diese Entitäten
+ * - "sensor.x" oder ["light.a", { entity: "light.b", name: "Decke" }]: genau diese Entitäten
  * - { label, domain, device_class, area, entities }: Filter
  */
-export type Slot = "auto" | false | string | string[] | SlotFilter;
+export type Slot = "auto" | false | string | EntityItem | Array<string | EntityItem> | SlotFilter;
 
 const toList = <T>(v: T | T[] | undefined): T[] => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
+
+const isEntityItem = (v: unknown): v is EntityItem =>
+  !!v && typeof v === "object" && !Array.isArray(v) && typeof (v as EntityItem).entity === "string";
+
+/** Ist der Slot eine Auswahl einzelner Entitäten (und kein Filter)? */
+export const isEntityList = (slot: unknown): slot is string | EntityItem | Array<string | EntityItem> =>
+  typeof slot === "string" || Array.isArray(slot) || isEntityItem(slot);
+
+/** Entitäts-IDs einer Auswahl, in der gewählten Reihenfolge. */
+export const entityIds = (slot: string | EntityItem | Array<string | EntityItem>): string[] =>
+  toList(slot as string | EntityItem | Array<string | EntityItem>).map((i) => (typeof i === "string" ? i : i.entity));
+
+/** Einstellungen je Entität aus einer Auswahl (nur Einträge in Objektform). */
+export function entityOptions(slot: unknown): Record<string, EntityItem> {
+  if (!isEntityList(slot)) return {};
+  const out: Record<string, EntityItem> = {};
+  for (const item of toList(slot as string | EntityItem | Array<string | EntityItem>)) {
+    if (isEntityItem(item)) out[item.entity] = item;
+  }
+  return out;
+}
 
 export const domainOf = (entityId: string): string => entityId.split(".", 1)[0];
 
@@ -83,8 +116,8 @@ export function resolveSlot(
     // Ohne Bereich gibt es keine sinnvolle Automatik.
     return cardArea ? filterEntities(hass, auto, cardArea, exclude) : [];
   }
-  if (typeof slot === "string" || Array.isArray(slot)) {
-    return toList(slot).filter((id) => !exclude.has(id) && hass.states[id] !== undefined);
+  if (isEntityList(slot)) {
+    return entityIds(slot).filter((id) => !exclude.has(id) && hass.states[id] !== undefined);
   }
-  return filterEntities(hass, slot, cardArea, exclude);
+  return filterEntities(hass, slot as SlotFilter, cardArea, exclude);
 }

@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { classMap } from "lit/directives/class-map.js";
-import { domainOf, resolveSlot, type Slot } from "../../shared/resolve";
+import { domainOf, entityOptions, resolveSlot, type EntityItem, type Slot } from "../../shared/resolve";
 import { fireEvent, type HassEntity, type HomeAssistant } from "../../shared/types";
 
 import { AUTO, ROOM_CARD_EDITOR_TAG, ROOM_CARD_TAG, STATUS_CLASSES, type RoomCardConfig, type SlotName } from "./room-card-const";
@@ -74,6 +74,8 @@ export class JoyRoomCard extends LitElement {
   // Ergebnis der Entitätssuche. Neu berechnet nur, wenn sich Registry oder Config ändern.
   private _resolved?: Resolved;
   private _resolvedFor?: unknown[];
+  /** Einstellungen je selbst gewählter Entität (Name, Icon, Anzeige, Aktionen) */
+  private _opts: Record<string, EntityItem> = {};
   private _holdTimer?: number;
   private _held = false;
 
@@ -86,6 +88,12 @@ export class JoyRoomCard extends LitElement {
     if (!this._config) this._open = !!config.expanded;
     this._config = config;
     this._resolved = undefined;
+    this._opts = {
+      ...entityOptions(config.status),
+      ...entityOptions(config.sensors),
+      ...entityOptions(config.scenes),
+      ...entityOptions(config.controls),
+    };
   }
 
   getCardSize(): number {
@@ -93,8 +101,8 @@ export class JoyRoomCard extends LitElement {
   }
 
   getGridOptions() {
-    // rows: "auto" – die Höhe folgt dem Inhalt, damit die Karte wachsen kann.
-    return { columns: 6, rows: "auto", min_columns: 4 };
+    // Standard: volle Breite. rows: "auto" – die Höhe folgt dem Inhalt, damit die Karte wachsen kann.
+    return { columns: "full", rows: "auto", min_columns: 4 };
   }
 
   /** Visueller Editor im Karten-Dialog von HA */
@@ -177,8 +185,10 @@ export class JoyRoomCard extends LitElement {
     return `${avg.toLocaleString("de-DE", { maximumFractionDigits: 1 })} ${unit}`.trim();
   }
 
-  /** Name ohne den Raumnamen davor: „Küche Decke“ → „Decke“. */
+  /** Eigener Name, sonst Name ohne den Raumnamen davor: „Küche Decke“ → „Decke“. */
   private _shortName(st: HassEntity, roomName: string): string {
+    const own = this._opts[st.entity_id]?.name;
+    if (own) return own;
     const name: string = st.attributes.friendly_name ?? st.entity_id;
     const prefix = roomName.toLowerCase() + " ";
     return roomName && name.toLowerCase().startsWith(prefix) && name.length > prefix.length
@@ -199,6 +209,29 @@ export class JoyRoomCard extends LitElement {
       return `${base} · ${st.attributes.current_temperature} °`;
     }
     return base;
+  }
+
+  /**
+   * Text unter dem Namen. Mit `state_content` wie bei der Tile-Karte: "state", "last_changed",
+   * "last_updated" oder ein Attributname, mehrere werden mit · verbunden. Leere Liste = nichts.
+   */
+  private _secondary(st: HassEntity): string {
+    const content = this._opts[st.entity_id]?.state_content;
+    if (content === undefined) return this._stateText(st);
+    const hass = this.hass as HomeAssistant & {
+      formatEntityAttributeValue?: (s: HassEntity, a: string) => string;
+    };
+    const parts = (Array.isArray(content) ? content : [content]).map((c) => {
+      if (c === "state") return this._stateText(st);
+      if (c === "last_changed" || c === "last_updated") {
+        const t = new Date((st as unknown as Record<string, string>)[c] ?? st.last_changed);
+        return isNaN(t.getTime()) ? "" : t.toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
+      }
+      const v = st.attributes[c];
+      if (v === undefined || v === null) return "";
+      return hass.formatEntityAttributeValue?.(st, c) ?? String(v);
+    });
+    return parts.filter((p) => p !== "").join(" · ");
   }
 
   /** Nur falls das Frontend kein formatEntityState hat (ältere HA-Versionen, Demo). */
@@ -325,10 +358,10 @@ export class JoyRoomCard extends LitElement {
   private _renderStatus(st: HassEntity): TemplateResult {
     return html`<div
       class="status-icon ${isActive(st) ? "active" : ""}"
-      title=${st.attributes.friendly_name ?? st.entity_id}
-      @click=${(e: Event) => this._moreInfo(e, st.entity_id)}
+      title=${this._opts[st.entity_id]?.name ?? st.attributes.friendly_name ?? st.entity_id}
+      @click=${(e: Event) => this._act(e, st.entity_id, "tap", () => this._moreInfo(e, st.entity_id))}
     >
-      <ha-state-icon .hass=${this.hass} .stateObj=${st}></ha-state-icon>
+      <ha-state-icon .hass=${this.hass} .stateObj=${st} .icon=${this._opts[st.entity_id]?.icon}></ha-state-icon>
     </div>`;
   }
 
@@ -346,10 +379,10 @@ export class JoyRoomCard extends LitElement {
       @pointerleave=${this._holdEnd}
       @contextmenu=${(e: Event) => e.preventDefault()}
     >
-      <span class="tile-icon"><ha-state-icon .hass=${this.hass} .stateObj=${st}></ha-state-icon></span>
+      <span class="tile-icon"><ha-state-icon .hass=${this.hass} .stateObj=${st} .icon=${this._opts[st.entity_id]?.icon}></ha-state-icon></span>
       <span class="tile-text">
         <span class="tile-name">${this._shortName(st, roomName)}</span>
-        <span class="tile-state">${this._stateText(st)}</span>
+        ${this._renderSecondary(st, "tile-state")}
       </span>
     </button>`;
   }
@@ -359,9 +392,13 @@ export class JoyRoomCard extends LitElement {
     return html`<button
       class=${classMap({ scene: true, fired })}
       title=${st.attributes.friendly_name ?? st.entity_id}
-      @click=${(e: Event) => this._activateScene(e, st.entity_id)}
+      @click=${(e: Event) => this._act(e, st.entity_id, "tap", () => this._activateScene(e, st.entity_id))}
+      @pointerdown=${(e: PointerEvent) => this._holdStart(e, st.entity_id)}
+      @pointerup=${this._holdEnd}
+      @pointerleave=${this._holdEnd}
+      @contextmenu=${(e: Event) => e.preventDefault()}
     >
-      <ha-state-icon .hass=${this.hass} .stateObj=${st}></ha-state-icon>
+      <ha-state-icon .hass=${this.hass} .stateObj=${st} .icon=${this._opts[st.entity_id]?.icon}></ha-state-icon>
       <span>${this._shortName(st, roomName)}</span>
     </button>`;
   }
@@ -369,11 +406,15 @@ export class JoyRoomCard extends LitElement {
   private _renderSensor(st: HassEntity, roomName: string): TemplateResult {
     return html`<button
       class=${classMap({ sensor: true, active: isActive(st) })}
-      @click=${(e: Event) => this._moreInfo(e, st.entity_id)}
+      @click=${(e: Event) => this._act(e, st.entity_id, "tap", () => this._moreInfo(e, st.entity_id))}
+      @pointerdown=${(e: PointerEvent) => this._holdStart(e, st.entity_id)}
+      @pointerup=${this._holdEnd}
+      @pointerleave=${this._holdEnd}
+      @contextmenu=${(e: Event) => e.preventDefault()}
     >
-      <ha-state-icon .hass=${this.hass} .stateObj=${st}></ha-state-icon>
+      <ha-state-icon .hass=${this.hass} .stateObj=${st} .icon=${this._opts[st.entity_id]?.icon}></ha-state-icon>
       <span class="sensor-name">${this._shortName(st, roomName)}</span>
-      <span class="sensor-state">${this._stateText(st)}</span>
+      ${this._renderSecondary(st, "sensor-state")}
     </button>`;
   }
 
@@ -401,11 +442,10 @@ export class JoyRoomCard extends LitElement {
 
   /** Antippen einer Kachel: schalten, wo das sicher geht, sonst Detail-Dialog. */
   private _tileTap(e: Event, st: HassEntity): void {
-    e.stopPropagation();
-    if (this._held) {
-      this._held = false;
-      return;
-    }
+    this._act(e, st.entity_id, "tap", () => this._defaultTap(e, st));
+  }
+
+  private _defaultTap(e: Event, st: HassEntity): void {
     const id = st.entity_id;
     switch (domainOf(id)) {
       case "light":
@@ -427,8 +467,7 @@ export class JoyRoomCard extends LitElement {
     }
   }
 
-  private _activateScene(e: Event, entityId: string): void {
-    e.stopPropagation();
+  private _activateScene(_e: Event, entityId: string): void {
     this.hass!.callService("scene", "turn_on", { entity_id: entityId });
     this._fired = new Set(this._fired).add(entityId);
     window.setTimeout(() => {
@@ -443,14 +482,42 @@ export class JoyRoomCard extends LitElement {
     fireEvent(this, "hass-more-info", { entityId });
   }
 
-  /** Langes Drücken auf eine Kachel öffnet den Detail-Dialog. */
+  /**
+   * Führt die eigene Aktion der Entität aus (tap_action / hold_action), sonst `fallback`.
+   * Die eigene Aktion übernimmt HA selbst (toggle, more-info, navigate, perform-action …).
+   */
+  private _act(e: Event, entityId: string, kind: "tap" | "hold", fallback: () => void): void {
+    e.stopPropagation();
+    if (kind === "tap" && this._held) {
+      // Klick nach langem Drücken ignorieren
+      this._held = false;
+      return;
+    }
+    const opt = this._opts[entityId];
+    const own = kind === "tap" ? opt?.tap_action : opt?.hold_action;
+    if (own) {
+      fireEvent(this, "hass-action", {
+        config: { entity: entityId, tap_action: opt?.tap_action, hold_action: opt?.hold_action },
+        action: kind,
+      });
+      return;
+    }
+    fallback();
+  }
+
+  /** Langes Drücken: eigene hold_action, sonst Detail-Dialog. */
   private _holdStart(e: PointerEvent, entityId: string): void {
     this._held = false;
     window.clearTimeout(this._holdTimer);
     this._holdTimer = window.setTimeout(() => {
       this._held = true;
-      this._moreInfo(e, entityId);
+      this._act(e, entityId, "hold", () => this._moreInfo(e, entityId));
     }, 500);
+  }
+
+  private _renderSecondary(st: HassEntity, cls: string): TemplateResult | typeof nothing {
+    const text = this._secondary(st);
+    return text ? html`<span class=${cls}>${text}</span>` : nothing;
   }
 
   private _holdEnd = (): void => {

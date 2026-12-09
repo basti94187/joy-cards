@@ -41,7 +41,26 @@ navigation_path: /dashboard-raeume/kuche
 
 #### Visueller Editor
 
-Alles lässt sich im Karten-Dialog von HA grafisch einstellen: Bereich, Name, Icon, Link und für jeden Teil die Quelle (Automatisch, Ausblenden, Entitäten auswählen, Nach Label). Eigene Filter aus der YAML bleiben erhalten und werden als „Eigener Filter (nur YAML)“ angezeigt.
+Alles lässt sich im Karten-Dialog von HA grafisch einstellen: Bereich, Name, Icon, Link, für jeden Teil die Quelle (Automatisch, Ausblenden, Entitäten auswählen, Nach Label) und für selbst gewählte Entitäten Name, Icon, Inhalt und Aktionen. Die Karte ist standardmäßig voll breit; die Breite lässt sich im Reiter „Layout“ ändern. Eigene Filter aus der YAML bleiben erhalten und werden als „Eigener Filter (nur YAML)“ angezeigt.
+
+#### Einstellungen je Entität
+
+Selbst gewählte Entitäten bei Status, Szenen, Geräten und Sensoren können eigene Einstellungen bekommen (im Editor: Quelle „Entitäten auswählen“, dann pro Entität aufklappen):
+
+```yaml
+controls:
+  - light.decke                      # ohne eigene Einstellungen
+  - entity: light.stehlampe
+    name: Leselampe                  # eigener Name
+    icon: mdi:floor-lamp             # eigenes Icon
+    state_content: [state, brightness]   # was unter dem Namen steht (wie bei der Tile-Karte)
+    tap_action:
+      action: more-info              # jede HA-Aktion: toggle, navigate, perform-action …
+    hold_action:
+      action: toggle
+```
+
+Ohne `tap_action` gilt der Standard: Leuchten, Schalter, Lüfter schalten, Rollläden auf/zu, Medien Play/Pause, Szenen aktivieren, alles andere öffnet die Details. Ohne `hold_action` öffnet langes Drücken die Details.
 
 #### Woher die Entitäten kommen
 

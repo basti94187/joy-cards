@@ -84,6 +84,20 @@
     }
   });
 
+  // Nachbau von <ha-form>: zeigt nur die Felder an. Werte setzt der Test per value-changed.
+  customElements.define("ha-form", class extends HTMLElement {
+    set schema(s) { this._schema = s; this.render(); }
+    get schema() { return this._schema; }
+    set data(d) { this._data = d; this.render(); }
+    get data() { return this._data; }
+    render() {
+      const names = [];
+      const walk = (list) => list.forEach((i) => (i.schema ? walk(i.schema) : names.push(i.name)));
+      if (this._schema) walk(this._schema);
+      this.innerHTML = `<pre style="font-size:11px;white-space:pre-wrap">Felder: ${names.join(", ")}</pre>`;
+    }
+  });
+
   await import("../dist/joy-cards.js");
 
   const st = (entity_id, state, attributes = {}) => ({ entity_id, state, attributes: { friendly_name: entity_id, ...attributes }, last_changed: "" });

@@ -40,6 +40,10 @@ navigation_path: /dashboard-raeume/kuche
 | `expanded` | `false` | startet aufgeklappt |
 | `navigation_path` | – | zeigt aufgeklappt „Raum öffnen“ |
 
+#### Visueller Editor
+
+Alles lässt sich im Karten-Dialog von HA grafisch einstellen: Bereich, Name, Icon, Link und für jeden Teil die Quelle (Automatisch, Ausblenden, Entitäten auswählen, Nach Label). Eigene Filter aus der YAML bleiben erhalten und werden als „Eigener Filter (nur YAML)“ angezeigt.
+
 #### Woher die Entitäten kommen
 
 Jeder Teil lässt sich einzeln einstellen:

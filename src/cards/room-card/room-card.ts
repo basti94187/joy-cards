@@ -1,78 +1,15 @@
 import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { classMap } from "lit/directives/class-map.js";
-import { domainOf, resolveSlot, type Slot, type SlotFilter } from "../../shared/resolve";
+import { domainOf, resolveSlot, type Slot } from "../../shared/resolve";
 import { fireEvent, type HassEntity, type HomeAssistant } from "../../shared/types";
 
-export const ROOM_CARD_TAG = "joy-room-card";
+import { AUTO, ROOM_CARD_EDITOR_TAG, ROOM_CARD_TAG, STATUS_CLASSES, type RoomCardConfig, type SlotName } from "./room-card-const";
+import "./room-card-editor";
 
-export interface RoomCardConfig {
-  type: string;
-  /** Bereich (area_id). Grundlage für die Automatik. */
-  area?: string;
-  name?: string;
-  icon?: string;
-  /** Überblick (eingeklappt) */
-  temperature?: Slot;
-  humidity?: Slot;
-  lights?: Slot;
-  status?: Slot;
-  /** Aufgeklappt */
-  controls?: Slot;
-  scenes?: Slot;
-  sensors?: Slot;
-  /** Entitäten, die nie angezeigt werden. */
-  exclude?: string[];
-  /** Beim Laden schon aufgeklappt. */
-  expanded?: boolean;
-  /** Zeigt aufgeklappt einen Link „Raum öffnen“. */
-  navigation_path?: string;
-  /** Im Überblick auch ruhige Status zeigen (Fenster zu, keine Bewegung …). */
-  show_all_status?: boolean;
-}
+export { ROOM_CARD_TAG };
 
-type SlotName = "temperature" | "humidity" | "lights" | "status" | "controls" | "scenes" | "sensors";
 type Resolved = Record<SlotName, string[]>;
-
-/** binary_sensor-Klassen, die als Status taugen. */
-const STATUS_CLASSES = [
-  "door",
-  "garage_door",
-  "window",
-  "opening",
-  "motion",
-  "occupancy",
-  "presence",
-  "moisture",
-  "smoke",
-  "gas",
-  "carbon_monoxide",
-];
-
-/** Bedienbare Domains für die Geräte-Kacheln. */
-const CONTROL_DOMAINS = [
-  "light",
-  "switch",
-  "fan",
-  "cover",
-  "media_player",
-  "climate",
-  "humidifier",
-  "lock",
-  "vacuum",
-  "input_boolean",
-];
-
-/** Standardregeln für `auto`. */
-const AUTO: Record<SlotName, SlotFilter> = {
-  temperature: { domain: "sensor", device_class: "temperature" },
-  humidity: { domain: "sensor", device_class: "humidity" },
-  lights: { domain: "light" },
-  status: { domain: ["binary_sensor", "cover", "media_player", "lock"] },
-  controls: { domain: CONTROL_DOMAINS },
-  scenes: { domain: "scene" },
-  sensors: { domain: "binary_sensor", device_class: STATUS_CLASSES },
-};
 
 /** Fällt der Zustand auf (offen, Bewegung, läuft …)? */
 function isActive(st: HassEntity): boolean {
@@ -157,6 +94,11 @@ export class JoyRoomCard extends LitElement {
   getGridOptions() {
     // rows: "auto" – die Höhe folgt dem Inhalt, damit die Karte wachsen kann.
     return { columns: 6, rows: "auto", min_columns: 4 };
+  }
+
+  /** Visueller Editor im Karten-Dialog von HA */
+  static getConfigElement(): HTMLElement {
+    return document.createElement(ROOM_CARD_EDITOR_TAG);
   }
 
   static getStubConfig(hass: HomeAssistant): Partial<RoomCardConfig> {

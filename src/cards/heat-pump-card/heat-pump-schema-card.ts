@@ -307,8 +307,8 @@ export class JoyHeatPumpSchemaCard extends JoyHeatPumpCard {
         opacity: 0.8;
       }
       .fan {
-        transform-box: fill-box;
-        transform-origin: center;
+        transform-box: view-box;
+        transform-origin: 70px 108px; /* Nabe, nicht Mitte des Umrisses */
       }
       .fan.spin {
         animation: spin 1.6s linear infinite;

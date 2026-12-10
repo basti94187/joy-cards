@@ -5,7 +5,7 @@
 import { entityIds, entityOptions, isEntityList, type EntityItem } from "../../shared/resolve";
 import { ensureHaForm } from "../../shared/ha-form";
 import { fireEvent, type HomeAssistant } from "../../shared/types";
-import { ROOM_CARD_EDITOR_TAG, SLOT_NAMES, STATUS_CLASSES, type RoomCardConfig, type SlotName } from "./room-card-const";
+import { ROOM_CARD_EDITOR_TAG, SLOT_NAMES, STATUS_CLASSES, TILE_SIZES, type RoomCardConfig, type SlotName } from "./room-card-const";
 
 type Mode = "auto" | "off" | "entities" | "label" | "custom";
 type FormData = Record<string, unknown>;
@@ -45,6 +45,8 @@ const LABELS: Record<string, string> = {
   show_all_status: "Im Überblick auch ruhige Status zeigen",
   lights_off_button: "Button „Alle Leuchten aus“",
   exclude: "Nie anzeigen",
+  lights_size: "Kachelgröße",
+  controls_size: "Kachelgröße",
 };
 
 const HELPERS: Record<string, string> = {
@@ -103,6 +105,8 @@ export function toForm(config: RoomCardConfig): FormData {
     show_all_status: config.show_all_status ?? false,
     lights_off_button: config.lights_off_button ?? true,
     exclude: config.exclude ?? [],
+    lights_size: config.lights_size ?? "medium",
+    controls_size: config.controls_size ?? "medium",
   };
   for (const slot of SLOT_NAMES) {
     const v = config[slot];
@@ -147,6 +151,11 @@ export function fromForm(data: FormData, original: RoomCardConfig): RoomCardConf
   // Standard ist an, deshalb nur das Ausschalten speichern.
   if (data.lights_off_button === false) config.lights_off_button = false;
   else delete config.lights_off_button;
+  // Kachelgröße: Mittel ist Standard und wird nicht gespeichert.
+  for (const k of ["lights_size", "controls_size"]) {
+    if (data[k] && data[k] !== "medium") config[k] = data[k];
+    else delete config[k];
+  }
 
   for (const slot of SLOT_NAMES) {
     const mode = (data[`${slot}_mode`] as Mode | undefined) ?? "auto";
@@ -231,6 +240,12 @@ export function buildSchema(data: FormData, hass?: HomeAssistant): unknown[] {
     }
     if (mode === "label") {
       inner.push({ name: `${slot}_labels`, selector: { label: { multiple: true } } });
+    }
+    if ((slot === "lights" || slot === "controls") && mode !== "off") {
+      inner.splice(1, 0, {
+        name: `${slot}_size`,
+        selector: { select: { mode: "dropdown", options: TILE_SIZES } },
+      });
     }
     return { type: "expandable", flatten: true, title: meta.title, icon: meta.icon, schema: inner };
   };

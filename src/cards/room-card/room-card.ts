@@ -392,13 +392,13 @@ export class JoyRoomCard extends LitElement {
       ${lights.length
         ? html`<div class="group">
             <div class="label">Leuchten</div>
-            <div class="tiles">${lights.map((s) => this._renderTile(s, roomName))}</div>
+            <div class="tiles size-${this._config!.lights_size ?? "medium"}">${lights.map((s) => this._renderTile(s, roomName))}</div>
           </div>`
         : nothing}
       ${controls.length
         ? html`<div class="group">
             <div class="label">Ger&auml;te</div>
-            <div class="tiles">${controls.map((s) => this._renderTile(s, roomName))}</div>
+            <div class="tiles size-${this._config!.controls_size ?? "medium"}">${controls.map((s) => this._renderTile(s, roomName))}</div>
           </div>`
         : nothing}
       ${sensors.length
@@ -903,6 +903,74 @@ export class JoyRoomCard extends LitElement {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+
+    /* Kachelgrößen (lights_size / controls_size) */
+    .tiles.size-small {
+      grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+      gap: 6px;
+    }
+    .size-small .tile {
+      gap: 8px;
+      padding: 6px 8px 6px 6px;
+      border-radius: 14px;
+    }
+    .size-small .tile-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 10px;
+      --mdc-icon-size: 17px;
+    }
+    .size-small .tile-name {
+      font-size: 12.5px;
+      line-height: 16px;
+    }
+    .size-small .tile-state {
+      font-size: 11px;
+      line-height: 14px;
+    }
+    .tiles.size-large {
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    }
+    .size-large .tile {
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 104px;
+      padding: 12px;
+      border-radius: 18px;
+    }
+    .size-large .tile-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      --mdc-icon-size: 24px;
+    }
+    .size-large .tile-text {
+      max-width: 100%;
+    }
+    .size-large .tile-name {
+      font-size: 14.5px;
+      line-height: 19px;
+    }
+    .size-large .tile-state {
+      font-size: 12.5px;
+    }
+    .tiles.size-wide {
+      grid-template-columns: repeat(auto-fill, minmax(max(200px, calc(50% - 4px)), 1fr));
+    }
+    .size-wide .tile {
+      min-height: 60px;
+      padding: 10px 12px 10px 10px;
+    }
+    .size-wide .tile-icon {
+      width: 40px;
+      height: 40px;
+      --mdc-icon-size: 22px;
+    }
+    .size-wide .tile-name {
+      font-size: 14.5px;
     }
 
     /* Szenen */

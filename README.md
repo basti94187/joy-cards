@@ -37,6 +37,7 @@ navigation_path: /dashboard-raeume/kuche
 | `sensors` | `auto` | Aufgeklappt: Sensoren |
 | `show_all_status` | `false` | im Überblick auch ruhige Status zeigen |
 | `lights_off_button` | `true` | Button „Alle Leuchten aus“ im eingeklappten Zustand, nur sichtbar, wenn eine Leuchte an ist |
+| `lights_size`, `controls_size` | `medium` | Kachelgröße der Leuchten bzw. Geräte im aufgeklappten Zustand: `small`, `medium`, `large` (Icon oben), `wide` (höchstens zwei je Zeile) |
 | `exclude` | `[]` | Entitäten, die nirgends erscheinen |
 | `expanded` | `false` | startet aufgeklappt |
 | `navigation_path` | – | zeigt aufgeklappt „Raum öffnen“ |

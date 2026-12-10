@@ -31,7 +31,18 @@ export interface RoomCardConfig {
   show_all_status?: boolean;
   /** Button „Alle Leuchten aus“ im eingeklappten Zustand (Standard: an). Erscheint nur, wenn eine Leuchte an ist. */
   lights_off_button?: boolean;
+  /** Größe der Kacheln im aufgeklappten Zustand (Standard: medium) */
+  lights_size?: TileSize;
+  controls_size?: TileSize;
 }
+
+export type TileSize = "small" | "medium" | "large" | "wide";
+export const TILE_SIZES: Array<{ value: TileSize; label: string }> = [
+  { value: "small", label: "Klein" },
+  { value: "medium", label: "Mittel" },
+  { value: "large", label: "Groß (Icon oben)" },
+  { value: "wide", label: "Breit (höchstens zwei je Zeile)" },
+];
 
 export type SlotName = "temperature" | "humidity" | "status" | "lights" | "controls" | "scenes" | "sensors";
 export const SLOT_NAMES: SlotName[] = ["temperature", "humidity", "status", "scenes", "lights", "controls", "sensors"];

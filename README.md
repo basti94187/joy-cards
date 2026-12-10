@@ -189,6 +189,38 @@ hot_water: water_heater.warmwasser
 
 Heizen oder Warmwasser erkennt die Karte am Text der Betriebsart (`state`, z. B. „Warmwasser“).
 
+### `custom:joy-card` (Baukasten, Test)
+
+Allgemeine Karte zum Aufklappen, die du aus Bausteinen zusammenstellst.
+
+- **Kopf (eingeklappt):** Icon, Name und Chips: Temperatur, Luftfeuchte, „x an“, „Alle aus“ oder beliebige Entitäten (per YAML).
+- **Abschnitte (aufgeklappt):** beliebig viele, jeweils mit Überschrift und Bausteinen auf einem Raster mit 12 Spalten.
+- **Bausteine:** `button`, `slider` (Licht, Rollladen, Lautstärke, Lüfter, Thermostat, number), `value`, `chart` (Linie, Fläche, Balken aus den Langzeitstatistiken), `scenes`, `heading` und `card` (bettet eine beliebige Karte ein).
+- **Breite** je Baustein: `3` (¼), `4` (⅓), `6` (½), `8` (⅔), `12` (ganz). **Höhe:** `compact`, `normal`, `large`. Auf schmalen Karten werden ¼ und ⅓ automatisch zu ½.
+- **Vorlage `room`:** Mit `preset: room` und `area` kommen die Abschnitte automatisch aus dem Bereich. Im Editor „Vorlage übernehmen und bearbeiten“ wandelt sie in eigene Abschnitte um.
+- **Editor:** Abschnitte und Bausteine per Ziehen oder Pfeilen sortieren, Breite per Knopf, Einstellungen je Baustein zum Aufklappen.
+
+```yaml
+type: custom:joy-card
+area: wohnzimmer
+chips: [temperature, humidity, lights, lights_off]
+sections:
+  - title: Licht
+    blocks:
+      - { type: button, entity: light.decke, width: 4 }
+      - { type: slider, entity: light.stehlampe, width: 8 }
+  - title: Klima
+    blocks:
+      - type: chart
+        entities: [sensor.temperatur, sensor.luftfeuchte]
+        hours: 24
+        style: area     # line | area | bar
+        width: 12
+        height: large   # compact | normal | large
+      - type: card
+        card: { type: weather-forecast, entity: weather.home }
+```
+
 ## Entwicklung
 
 ```sh

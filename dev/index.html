@@ -104,8 +104,8 @@
   const states = Object.fromEntries([
     st("sensor.kuche_temp", "21.4", { device_class: "temperature", unit_of_measurement: "°C" }),
     st("sensor.kuche_hum", "48", { device_class: "humidity", unit_of_measurement: "%" }),
-    st("light.kuche_decke", "on", { rgb_color: [255, 180, 90], icon: "mdi:ceiling-light", friendly_name: "Küche Decke", brightness: 204 }),
-    st("light.kuche_insel", "off", { friendly_name: "Küche Kochinsel" }),
+    st("light.kuche_decke", "on", { rgb_color: [255, 180, 90], icon: "mdi:ceiling-light", friendly_name: "Küche Decke", brightness: 204, supported_color_modes: ["brightness"] }),
+    st("light.kuche_insel", "off", { friendly_name: "Küche Kochinsel", supported_color_modes: ["onoff"] }),
     st("switch.kuche_led", "on", { icon: "mdi:led-strip-variant", friendly_name: "Küche LED-Streifen" }),
     st("binary_sensor.kuche_fenster", "on", { device_class: "window", friendly_name: "Küche Fenster" }),
     st("binary_sensor.kuche_bwm", "off", { device_class: "motion", friendly_name: "Küche Bewegung" }),
@@ -184,9 +184,10 @@
     if (msg.type === "recorder/statistics_during_period" && msg.period === "day") {
       return Object.fromEntries(msg.statistic_ids.filter((id) => id in TODAY).map((id) => [id, [{ start: Date.now(), change: TODAY[id] }]]));
     }
-    if (msg.type === "recorder/statistics_during_period" && msg.period === "5minute") {
+    if (msg.type === "recorder/statistics_during_period" && (msg.period === "5minute" || msg.period === "hour")) {
       const start = Date.parse(msg.start_time);
-      const pts = (fn) => Array.from({ length: Math.floor((Date.now() - start) / 300000) }, (_, i) => ({ start: start + i * 300000, mean: fn(start + i * 300000) }));
+      const step = msg.period === "hour" ? 3600000 : 300000;
+      const pts = (fn) => Array.from({ length: Math.floor((Date.now() - start) / step) }, (_, i) => ({ start: start + i * step, mean: fn(start + i * step) }));
       const hour = (t) => new Date(t).getHours() + new Date(t).getMinutes() / 60;
       const sun = (t) => Math.max(0, Math.sin(((hour(t) - 7) / 10) * Math.PI)) * 900;
       const temp = (t) => 4 + 4 * Math.sin(((hour(t) - 9) / 24) * 2 * Math.PI);
@@ -195,6 +196,10 @@
         "sensor.wp_vorlauf": pts((t) => 38 - temp(t) * 0.6 + (Math.sin(t / 1.2e6) > 0.6 ? -6 : 0)),
         "sensor.wp_ruecklauf": pts((t) => 33 - temp(t) * 0.5 + (Math.sin(t / 1.2e6) > 0.6 ? -4 : 0)),
         "sensor.wp_elektrisch": pts((t) => (Math.sin(t / 1.2e6) > 0.6 ? 25 : 900 + 500 * Math.sin(t / 3e6))),
+        ...Object.fromEntries(msg.statistic_ids.filter((id) => !id.startsWith("sensor.wp_") && !["sensor.netz_leistung", "sensor.pv_leistung"].includes(id)).map((id) => {
+          const base = Number(current.states[id]?.state) || 20;
+          return [id, pts((t) => base + Math.sin(t / 7e6 + base) * base * 0.06)];
+        })),
         "sensor.netz_leistung": pts((t) => 350 + 250 * Math.sin(t / 2.7e6) + (hour(t) > 18 && hour(t) < 19 ? 1800 : 0) - sun(t)),
         "sensor.pv_leistung": pts(sun),
       };
@@ -226,9 +231,14 @@
       const flip = { on: "off", off: "on", open: "closed", closed: "open", playing: "paused", paused: "playing" };
       const next = (s) => (service === "turn_off" ? "off" : service === "turn_on" ? "on" : flip[s.state] ?? s.state);
       const states = { ...current.states };
-      for (const id of [].concat(data.entity_id)) states[id] = { ...states[id], state: next(states[id]) };
+      for (const id of [].concat(data.entity_id)) {
+        const s = states[id];
+        if (data.brightness_pct !== undefined) states[id] = { ...s, state: "on", attributes: { ...s.attributes, brightness: Math.round(data.brightness_pct * 2.55) } };
+        else if (data.position !== undefined) states[id] = { ...s, attributes: { ...s.attributes, current_position: data.position } };
+        else states[id] = { ...s, state: next(s) };
+      }
       current = { ...current, states };
-      [...cards, ...energyCards, ...hpCards].forEach((c) => (c.hass = current));
+      [...cards, ...energyCards, ...hpCards, ...joyCards].forEach((c) => (c.hass = current));
     },
   };
   let current = hass;
@@ -287,6 +297,39 @@
     return el;
   }).reverse();
   window.hpCards = hpCards;
+  // Baukasten-Karte: Raumvorlage und eine selbst zusammengestellte
+  const joyConfigs = [
+    { preset: "room", area: "kuche", expanded: true, navigation_path: "/dashboard-raeume/kuche" },
+    {
+      name: "Wohnzimmer (eigene Abschnitte)", icon: "mdi:sofa", area: "wohnzimmer", expanded: true,
+      chips: ["temperature", "humidity", "lights", "lights_off", "media_player.sofa_tv"],
+      sections: [
+        { title: "Szenen", blocks: [{ type: "scenes", entities: ["scene.sofa_film", "scene.sofa_hell", "scene.sofa_aus"] }] },
+        { title: "Licht", blocks: [
+          { type: "button", entity: "light.sofa_decke", width: 4 },
+          { type: "button", entity: "light.sofa_stehlampe", width: 4 },
+          { type: "button", entity: "light.sofa_regal", width: 4, height: "compact" },
+          { type: "slider", entity: "light.sofa_stehlampe", width: 8 },
+          { type: "slider", entity: "cover.sofa_rollladen", width: 4, height: "compact", name: "Rollladen" },
+        ] },
+        { title: "Klima", blocks: [
+          { type: "value", entity: "sensor.sofa_temp", width: 3 },
+          { type: "value", entity: "binary_sensor.sofa_fenster", width: 3 },
+          { type: "chart", entities: ["sensor.sofa_temp", "sensor.sofa_hum"], width: 6, name: "Klima 24 h", style: "area" },
+          { type: "chart", entities: ["sensor.wp_elektrisch"], width: 12, hours: 24, style: "bar", height: "compact", name: "Leistung WP je Stunde" },
+        ] },
+      ],
+    },
+  ];
+  const joyCards = joyConfigs.map((c) => {
+    const el = document.createElement("joy-card");
+    el.setConfig({ type: "custom:joy-card", ...c });
+    el.hass = hass;
+    el.style.gridColumn = "1 / -1";
+    document.getElementById("grid").prepend(el);
+    return el;
+  }).reverse();
+  window.joyCards = joyCards;
   // Schema-Karte mit derselben Konfiguration wie die volle Wärmepumpenkarte
   const schema = document.createElement("joy-heat-pump-schema-card");
   schema.setConfig({ type: "custom:joy-heat-pump-schema-card", ...hpConfigs[0] });

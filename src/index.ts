@@ -2,6 +2,7 @@ import { ENERGY_CARD_TAG } from "./cards/energy-card/energy-card";
 import { ROOM_CARD_TAG } from "./cards/room-card/room-card";
 import { HEAT_PUMP_CARD_TAG } from "./cards/heat-pump-card/heat-pump-card";
 import { HEAT_PUMP_SCHEMA_CARD_TAG } from "./cards/heat-pump-card/heat-pump-schema-card";
+import { JOY_CARD_TAG } from "./cards/joy-card/joy-card";
 
 declare const __VERSION__: string;
 
@@ -28,6 +29,12 @@ window.customCards.push({
   type: HEAT_PUMP_SCHEMA_CARD_TAG,
   name: "Joy Heat Pump Schema Card",
   description: "Wärmepumpe als Schaubild: Außengerät, Vorlauf, Heizkreis, Warmwasserspeicher und Rücklauf mit Live-Werten und Fließrichtung.",
+  preview: true,
+});
+window.customCards.push({
+  type: JOY_CARD_TAG,
+  name: "Joy Card (Baukasten, Test)",
+  description: "Baukasten zum Aufklappen: Abschnitte mit Knöpfen, Slidern, Werten, Diagrammen, Szenen und eingebetteten Karten, sortierbar und mit wählbarer Breite. Vorlage „Raum“ füllt alles aus dem Bereich.",
   preview: true,
 });
 

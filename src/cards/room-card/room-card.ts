@@ -46,7 +46,7 @@ function isActive(st: HassEntity): boolean {
 }
 
 /** Ist ein Gerät „an“ (für die Farbe der Kachel)? */
-function isOn(st: HassEntity): boolean {
+export function isOn(st: HassEntity): boolean {
   switch (domainOf(st.entity_id)) {
     case "climate":
     case "humidifier":
@@ -60,7 +60,7 @@ function isOn(st: HassEntity): boolean {
   }
 }
 
-const STATE_DE: Record<string, string> = {
+export const STATE_DE: Record<string, string> = {
   on: "An",
   off: "Aus",
   open: "Offen",

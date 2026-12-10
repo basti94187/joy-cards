@@ -172,6 +172,23 @@ heat_today:
 
 Den Verlauf gibt es nur für Entitäten mit `state_class: measurement`.
 
+### `custom:joy-heat-pump-schema-card`
+
+Dieselbe Wärmepumpe als **Schaubild**: Außengerät mit Außentemperatur, Leistung und Verdichter, Vorlauf (mit Soll) zum Umschaltventil, von dort zur Heizung oder zum Warmwasserspeicher (Temperatur, Soll, Füllfarbe), Rücklauf zurück. Der gerade aktive Kreis ist hervorgehoben und zeigt die Fließrichtung, der Lüfter dreht sich, solange die Wärmepumpe läuft. Darunter: Strom und Wärme heute, Arbeitszahl, COP, Spreizung, Druck, Durchfluss und weitere Werte.
+
+Die Optionen sind dieselben wie bei `joy-heat-pump-card` (ohne Verlauf und Aufklappen). Eine fertige Konfiguration lässt sich also übernehmen, nur `type` ändern:
+
+```yaml
+type: custom:joy-heat-pump-schema-card
+outdoor: sensor.wp_aussentemperatur
+flow: sensor.wp_vorlauf
+return: sensor.wp_ruecklauf
+hot_water: water_heater.warmwasser
+# … wie oben
+```
+
+Heizen oder Warmwasser erkennt die Karte am Text der Betriebsart (`state`, z. B. „Warmwasser“).
+
 ## Entwicklung
 
 ```sh

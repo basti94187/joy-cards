@@ -1,6 +1,7 @@
 import { ENERGY_CARD_TAG } from "./cards/energy-card/energy-card";
 import { ROOM_CARD_TAG } from "./cards/room-card/room-card";
 import { HEAT_PUMP_CARD_TAG } from "./cards/heat-pump-card/heat-pump-card";
+import { HEAT_PUMP_SCHEMA_CARD_TAG } from "./cards/heat-pump-card/heat-pump-schema-card";
 
 declare const __VERSION__: string;
 
@@ -21,6 +22,12 @@ window.customCards.push({
   type: HEAT_PUMP_CARD_TAG,
   name: "Joy Heat Pump Card",
   description: "Wärmepumpe zum Aufklappen: Überblick mit Außen-, Vorlauf- und Warmwassertemperatur, Leistung und Effizienz, aufgeklappt Kreislauf, Tageswerte und Verlauf.",
+  preview: true,
+});
+window.customCards.push({
+  type: HEAT_PUMP_SCHEMA_CARD_TAG,
+  name: "Joy Heat Pump Schema Card",
+  description: "Wärmepumpe als Schaubild: Außengerät, Vorlauf, Heizkreis, Warmwasserspeicher und Rücklauf mit Live-Werten und Fließrichtung.",
   preview: true,
 });
 

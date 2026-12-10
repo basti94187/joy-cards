@@ -20,12 +20,12 @@ export { HEAT_PUMP_CARD_TAG };
 
 const REFRESH_MS = 5 * 60_000;
 
-const toList = (v: EntitySum | undefined): string[] => (!v ? [] : Array.isArray(v) ? v : [v]);
+export const toList = (v: EntitySum | undefined): string[] => (!v ? [] : Array.isArray(v) ? v : [v]);
 const de = (v: number, digits: number) =>
   v.toLocaleString("de-DE", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 /** Zahl mit Einheit, sinnvoll gerundet: unter 100 eine Nachkommastelle, sonst ganze Zahl. */
-function fmtNum(v: number | undefined, unit = "", digits?: number): string {
+export function fmtNum(v: number | undefined, unit = "", digits?: number): string {
   if (v === undefined) return "–";
   const d = digits ?? (Math.abs(v) < 100 && !Number.isInteger(v) ? 1 : 0);
   return `${de(v, d)}${unit ? (unit === "%" ? " %" : ` ${unit}`) : ""}`;
@@ -35,7 +35,7 @@ const isOn = (st?: HassEntity) => !!st && ["on", "true", "running", "heat", "hea
 const HOT_WATER = /warmwasser|hot.?water|dhw|trinkwasser|speicherladung/i;
 const OFF_TEXT = /aus|off|standby|bereitschaft|shutdown|idle|ruhe/i;
 
-interface Stat {
+export interface Stat {
   label: string;
   value: string;
   entity?: string;
@@ -46,13 +46,13 @@ interface Stat {
 @customElement(HEAT_PUMP_CARD_TAG)
 export class JoyHeatPumpCard extends LitElement {
   @property({ attribute: false }) hass?: HomeAssistant;
-  @state() private _config?: HeatPumpCardConfig;
+  @state() protected _config?: HeatPumpCardConfig;
   @state() private _open = false;
   @state() private _history: Record<string, Point[]> = {};
   @state() private _historyLoaded = false;
 
-  private _timer?: number;
-  private _started = false;
+  protected _timer?: number;
+  protected _started = false;
 
   setConfig(config: HeatPumpCardConfig): void {
     if (!config) throw new Error("Konfiguration fehlt");
@@ -78,7 +78,7 @@ export class JoyHeatPumpCard extends LitElement {
     return {};
   }
 
-  private get _c() {
+  protected get _c() {
     return { ...HEAT_PUMP_DEFAULTS, ...this._config } as typeof HEAT_PUMP_DEFAULTS & HeatPumpCardConfig;
   }
 
@@ -103,17 +103,17 @@ export class JoyHeatPumpCard extends LitElement {
     }
   }
 
-  private _schedule(): void {
+  protected _schedule(): void {
     window.clearInterval(this._timer);
     this._timer = window.setInterval(() => this._refresh(), REFRESH_MS);
   }
 
-  private _historyIds(): string[] {
+  protected _historyIds(): string[] {
     const c = this._c;
     return [c.flow, c.return, c.outdoor, c.power].filter((x): x is string => !!x && !!this.hass?.states[x]);
   }
 
-  private async _refresh(): Promise<void> {
+  protected async _refresh(): Promise<void> {
     if (!this.hass || !this._c.show_history) return;
     try {
       this._history = await fetchHistory(this.hass, this._historyIds(), this._c.history_hours, {
@@ -136,7 +136,7 @@ export class JoyHeatPumpCard extends LitElement {
     return this._allIds().some((id) => old.states[id] !== this.hass!.states[id]);
   }
 
-  private _allIds(): string[] {
+  protected _allIds(): string[] {
     const c = this._c as unknown as Record<string, EntitySum | undefined>;
     const ids = ENTITY_KEYS.flatMap((k) => toList(c[k]));
     for (const x of this._c.extra ?? []) ids.push(typeof x === "string" ? x : x.entity);
@@ -145,12 +145,12 @@ export class JoyHeatPumpCard extends LitElement {
 
   // --- Werte lesen ---------------------------------------------------------------
 
-  private _st(id?: string): HassEntity | undefined {
+  protected _st(id?: string): HassEntity | undefined {
     return id ? this.hass!.states[id] : undefined;
   }
 
   /** Zahlenwert; bei water_heater das passende Attribut. */
-  private _num(id?: string, attr?: "current_temperature" | "temperature"): number | undefined {
+  protected _num(id?: string, attr?: "current_temperature" | "temperature"): number | undefined {
     const st = this._st(id);
     if (!st) return undefined;
     const raw = id!.startsWith("water_heater.") || id!.startsWith("climate.") ? st.attributes[attr ?? "current_temperature"] : st.state;
@@ -158,16 +158,16 @@ export class JoyHeatPumpCard extends LitElement {
     return raw === null || raw === undefined || raw === "" || isNaN(v) ? undefined : v;
   }
 
-  private _unit(id?: string): string {
+  protected _unit(id?: string): string {
     return String(this._st(id)?.attributes.unit_of_measurement ?? "");
   }
 
-  private _temp(id?: string, attr?: "current_temperature" | "temperature"): string {
+  protected _temp(id?: string, attr?: "current_temperature" | "temperature"): string {
     return fmtNum(this._num(id, attr), "°C", 1);
   }
 
   /** Summe von Tageszählern in kWh (rechnet Wh/MWh um). */
-  private _kwh(ids: EntitySum | undefined): number | undefined {
+  protected _kwh(ids: EntitySum | undefined): number | undefined {
     const vals = toList(ids)
       .map((id) => {
         const v = this._num(id);
@@ -180,7 +180,7 @@ export class JoyHeatPumpCard extends LitElement {
   }
 
   /** Beliebiger Wert so, wie HA ihn anzeigt (Text übersetzt, Zahlen gerundet). */
-  private _value(id?: string): string {
+  protected _value(id?: string): string {
     const st = this._st(id);
     if (!st) return "–";
     if (["unavailable", "unknown"].includes(st.state)) return "–";
@@ -189,7 +189,7 @@ export class JoyHeatPumpCard extends LitElement {
     return this.hass!.formatEntityState?.(st) ?? st.state;
   }
 
-  private _values() {
+  protected _values() {
     const c = this._c;
     const power = powerW(this.hass!, c.power);
     const activeSt = this._st(c.active);
@@ -289,7 +289,7 @@ export class JoyHeatPumpCard extends LitElement {
     `;
   }
 
-  private _tile(label: string, icon: string, value: string, sub: string, tone: string, entity?: string): TemplateResult {
+  protected _tile(label: string, icon: string, value: string, sub: string, tone: string, entity?: string): TemplateResult {
     return html`<button class="tile ${tone}" ?disabled=${!entity} @click=${(e: Event) => entity && this._moreInfo(e, entity)}>
       <span class="tile-head"><ha-icon .icon=${icon}></ha-icon>${label}</span>
       <span class="tile-value">${value}</span>
@@ -297,7 +297,7 @@ export class JoyHeatPumpCard extends LitElement {
     </button>`;
   }
 
-  private _group(label: string, stats: Stat[]): TemplateResult | typeof nothing {
+  protected _group(label: string, stats: Stat[]): TemplateResult | typeof nothing {
     if (!stats.length) return nothing;
     return html`<div class="group">
       <div class="label">${label}</div>
@@ -312,7 +312,7 @@ export class JoyHeatPumpCard extends LitElement {
     </div>`;
   }
 
-  private _renderDetails(v: ReturnType<JoyHeatPumpCard["_values"]>): TemplateResult {
+  protected _renderDetails(v: ReturnType<JoyHeatPumpCard["_values"]>): TemplateResult {
     const c = this._c;
     const hass = this.hass!;
     const parts: Array<TemplateResult | typeof nothing> = [];
@@ -368,7 +368,7 @@ export class JoyHeatPumpCard extends LitElement {
   }
 
   // Verlauf: Temperaturen als Linien, elektrische Leistung als Fläche (eigene Skala).
-  private _renderHistory(): TemplateResult {
+  protected _renderHistory(): TemplateResult {
     const c = this._c;
     const pts = (id?: string) => (id ? this._history[id] ?? [] : []);
     const series = [
@@ -424,18 +424,18 @@ export class JoyHeatPumpCard extends LitElement {
 
   // --- Aktionen ------------------------------------------------------------------
 
-  private _toggleOpen(): void {
+  protected _toggleOpen(): void {
     this._open = !this._open;
   }
 
-  private _headKey(e: KeyboardEvent): void {
+  protected _headKey(e: KeyboardEvent): void {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       this._toggleOpen();
     }
   }
 
-  private _moreInfo(e: Event, entityId: string): void {
+  protected _moreInfo(e: Event, entityId: string): void {
     e.stopPropagation();
     fireEvent(this, "hass-more-info", { entityId });
   }

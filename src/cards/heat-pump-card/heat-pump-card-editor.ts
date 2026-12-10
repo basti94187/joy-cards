@@ -87,7 +87,33 @@ const SENSOR = (device_class?: string) => ({ entity: { filter: { domain: "sensor
 const TEMP = SENSOR("temperature");
 const ANY = { entity: {} };
 
-export function buildSchema(data: FormData): unknown[] {
+export function buildSchema(data: FormData, schemaCard = false): unknown[] {
+  const details = schemaCard
+    ? [
+        {
+          type: "expandable",
+          flatten: true,
+          title: "Werte unter dem Schaubild",
+          icon: "mdi:format-list-bulleted",
+          schema: [{ name: "extra", selector: { entity: { multiple: true } } }],
+        },
+      ]
+    : [
+        {
+          type: "expandable",
+          flatten: true,
+          title: "Details (aufgeklappt)",
+          icon: "mdi:arrow-expand-vertical",
+          schema: [
+            { name: "show_history", selector: { boolean: {} } },
+            ...(data.show_history
+              ? [{ name: "history_hours", selector: { number: { min: 3, max: 72, step: 3, mode: "slider", unit_of_measurement: "h" } } }]
+              : []),
+            { name: "extra", selector: { entity: { multiple: true } } },
+            { name: "expanded", selector: { boolean: {} } },
+          ],
+        },
+      ];
   return [
     {
       type: "grid",
@@ -143,21 +169,10 @@ export function buildSchema(data: FormData): unknown[] {
         { name: "cop", selector: SENSOR() },
       ],
     },
-    {
-      type: "expandable",
-      flatten: true,
-      title: "Details (aufgeklappt)",
-      icon: "mdi:arrow-expand-vertical",
-      schema: [
-        { name: "show_history", selector: { boolean: {} } },
-        ...(data.show_history
-          ? [{ name: "history_hours", selector: { number: { min: 3, max: 72, step: 3, mode: "slider", unit_of_measurement: "h" } } }]
-          : []),
-        { name: "extra", selector: { entity: { multiple: true } } },
-        ...(!data.active ? [{ name: "active_threshold", selector: { number: { min: 0, max: 3000, step: 10, mode: "box", unit_of_measurement: "W" } } }] : []),
-        { name: "expanded", selector: { boolean: {} } },
-      ],
-    },
+    ...details,
+    ...(!data.active
+      ? [{ name: "active_threshold", selector: { number: { min: 0, max: 3000, step: 10, mode: "box", unit_of_measurement: "W" } } }]
+      : []),
   ];
 }
 
@@ -173,6 +188,8 @@ export class JoyHeatPumpCardEditor extends HTMLElement {
   private _config?: HeatPumpCardConfig;
   private _hass?: HomeAssistant;
   private _form?: HTMLElement & Record<string, any>;
+  /** Schema-Karte: ohne Verlauf, weitere Werte und Aufklappen */
+  protected schemaCard = false;
 
   set hass(hass: HomeAssistant) {
     this._hass = hass;
@@ -206,7 +223,7 @@ export class JoyHeatPumpCardEditor extends HTMLElement {
     const data = toForm(this._config);
     this._form.hass = this._hass;
     this._form.data = data;
-    this._form.schema = buildSchema(data);
+    this._form.schema = buildSchema(data, this.schemaCard);
   }
 
   private _valueChanged(e: CustomEvent): void {
@@ -216,7 +233,7 @@ export class JoyHeatPumpCardEditor extends HTMLElement {
     this._config = config;
     if (this._form) {
       this._form.data = toForm(config);
-      this._form.schema = buildSchema(this._form.data);
+      this._form.schema = buildSchema(this._form.data, this.schemaCard);
     }
     fireEvent(this, "config-changed", { config });
   }
@@ -224,4 +241,14 @@ export class JoyHeatPumpCardEditor extends HTMLElement {
 
 if (!customElements.get(HEAT_PUMP_CARD_EDITOR_TAG)) {
   customElements.define(HEAT_PUMP_CARD_EDITOR_TAG, JoyHeatPumpCardEditor);
+}
+
+export const HEAT_PUMP_SCHEMA_EDITOR_TAG = "joy-heat-pump-schema-card-editor";
+
+export class JoyHeatPumpSchemaCardEditor extends JoyHeatPumpCardEditor {
+  protected schemaCard = true;
+}
+
+if (!customElements.get(HEAT_PUMP_SCHEMA_EDITOR_TAG)) {
+  customElements.define(HEAT_PUMP_SCHEMA_EDITOR_TAG, JoyHeatPumpSchemaCardEditor);
 }

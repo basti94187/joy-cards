@@ -287,6 +287,13 @@
     return el;
   }).reverse();
   window.hpCards = hpCards;
+  // Schema-Karte mit derselben Konfiguration wie die volle Wärmepumpenkarte
+  const schema = document.createElement("joy-heat-pump-schema-card");
+  schema.setConfig({ type: "custom:joy-heat-pump-schema-card", ...hpConfigs[0] });
+  schema.hass = hass;
+  schema.style.gridColumn = "1 / -1";
+  document.getElementById("grid").prepend(schema);
+  hpCards.push(schema);
   document.getElementById("theme").onclick = () => document.body.classList.toggle("light");
 </script>
 </body>

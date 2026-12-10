@@ -141,6 +141,24 @@
       st(`sensor.${id}_leistung`, String(w), { device_class: "power", unit_of_measurement: "W", friendly_name: `${name} Leistung` }),
       st(`sensor.${id}_energie`, "100", { device_class: "energy", unit_of_measurement: "kWh", friendly_name: name }),
     ]),
+    // Wärmepumpe
+    st("sensor.wp_betriebsart", "Heizbetrieb", { friendly_name: "WP Betriebsart" }),
+    st("binary_sensor.wp_verdichter", "on", { device_class: "running" }),
+    st("sensor.wp_elektrisch", "1240", { device_class: "power", unit_of_measurement: "W" }),
+    st("sensor.wp_modulation", "46", { unit_of_measurement: "%" }),
+    st("binary_sensor.wp_enteisung", "off"),
+    st("binary_sensor.wp_stoerung", "off", { device_class: "problem" }),
+    st("sensor.wp_aussen", "4.1875", { device_class: "temperature", unit_of_measurement: "°C" }),
+    st("sensor.wp_vorlauf", "34.06", { device_class: "temperature", unit_of_measurement: "°C" }),
+    st("sensor.wp_vorlauf_soll", "35.2", { device_class: "temperature", unit_of_measurement: "°C" }),
+    st("sensor.wp_ruecklauf", "29.75", { device_class: "temperature", unit_of_measurement: "°C" }),
+    st("water_heater.wp_warmwasser", "eco", { current_temperature: 51.5, temperature: 54 }),
+    st("sensor.wp_druck", "1.9", { device_class: "pressure", unit_of_measurement: "bar" }),
+    st("sensor.wp_durchfluss", "991", { unit_of_measurement: "l/h" }),
+    st("sensor.wp_strom_heute", "5643.02", { device_class: "energy", unit_of_measurement: "Wh" }),
+    st("sensor.wp_waerme_heizen_heute", "19.4", { device_class: "energy", unit_of_measurement: "kWh" }),
+    st("sensor.wp_waerme_ww_heute", "2.2", { device_class: "energy", unit_of_measurement: "kWh" }),
+    st("sensor.wp_cop_monat", "3.4", { friendly_name: "COP Heizen Monat" }),
   ].map((s) => [s.entity_id, s]));
 
   // Antworten wie HAs WebSocket-API (energy/get_prefs, recorder/statistics_during_period)
@@ -171,7 +189,12 @@
       const pts = (fn) => Array.from({ length: Math.floor((Date.now() - start) / 300000) }, (_, i) => ({ start: start + i * 300000, mean: fn(start + i * 300000) }));
       const hour = (t) => new Date(t).getHours() + new Date(t).getMinutes() / 60;
       const sun = (t) => Math.max(0, Math.sin(((hour(t) - 7) / 10) * Math.PI)) * 900;
+      const temp = (t) => 4 + 4 * Math.sin(((hour(t) - 9) / 24) * 2 * Math.PI);
       return {
+        "sensor.wp_aussen": pts(temp),
+        "sensor.wp_vorlauf": pts((t) => 38 - temp(t) * 0.6 + (Math.sin(t / 1.2e6) > 0.6 ? -6 : 0)),
+        "sensor.wp_ruecklauf": pts((t) => 33 - temp(t) * 0.5 + (Math.sin(t / 1.2e6) > 0.6 ? -4 : 0)),
+        "sensor.wp_elektrisch": pts((t) => (Math.sin(t / 1.2e6) > 0.6 ? 25 : 900 + 500 * Math.sin(t / 3e6))),
         "sensor.netz_leistung": pts((t) => 350 + 250 * Math.sin(t / 2.7e6) + (hour(t) > 18 && hour(t) < 19 ? 1800 : 0) - sun(t)),
         "sensor.pv_leistung": pts(sun),
       };
@@ -205,7 +228,7 @@
       const states = { ...current.states };
       for (const id of [].concat(data.entity_id)) states[id] = { ...states[id], state: next(states[id]) };
       current = { ...current, states };
-      [...cards, ...energyCards].forEach((c) => (c.hass = current));
+      [...cards, ...energyCards, ...hpCards].forEach((c) => (c.hass = current));
     },
   };
   let current = hass;
@@ -241,6 +264,29 @@
     return el;
   }).reverse();
   window.energyCards = energyCards;
+  // Wärmepumpe: voll konfiguriert (aufgeklappt) und minimal
+  const hpConfigs = [
+    {
+      expanded: true,
+      state: "sensor.wp_betriebsart", active: "binary_sensor.wp_verdichter", power: "sensor.wp_elektrisch",
+      compressor: "sensor.wp_modulation", defrost: "binary_sensor.wp_enteisung", error: "binary_sensor.wp_stoerung",
+      outdoor: "sensor.wp_aussen", flow: "sensor.wp_vorlauf", flow_target: "sensor.wp_vorlauf_soll", return: "sensor.wp_ruecklauf",
+      hot_water: "water_heater.wp_warmwasser", hot_water_target: "water_heater.wp_warmwasser",
+      pressure: "sensor.wp_druck", flow_rate: "sensor.wp_durchfluss",
+      energy_today: "sensor.wp_strom_heute", heat_today: ["sensor.wp_waerme_heizen_heute"],
+      extra: [{ entity: "sensor.wp_cop_monat", name: "COP Monat", icon: "mdi:calendar-month" }],
+    },
+    { name: "Wärmepumpe (minimal)", outdoor: "sensor.wp_aussen", flow: "sensor.wp_vorlauf", power: "sensor.wp_elektrisch", show_history: false },
+  ];
+  const hpCards = hpConfigs.map((c) => {
+    const el = document.createElement("joy-heat-pump-card");
+    el.setConfig({ type: "custom:joy-heat-pump-card", ...c });
+    el.hass = hass;
+    el.style.gridColumn = "1 / -1";
+    document.getElementById("grid").prepend(el);
+    return el;
+  }).reverse();
+  window.hpCards = hpCards;
   document.getElementById("theme").onclick = () => document.body.classList.toggle("light");
 </script>
 </body>

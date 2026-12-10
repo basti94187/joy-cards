@@ -116,8 +116,13 @@ export interface Point {
   v: number;
 }
 
-/** 5-Minuten-Mittelwerte der Leistung (W) über die letzten `hours` Stunden. */
-export async function fetchHistory(hass: HomeAssistant, ids: string[], hours: number): Promise<Record<string, Point[]>> {
+/** 5-Minuten-Mittelwerte (Standard: Leistung in W) über die letzten `hours` Stunden. */
+export async function fetchHistory(
+  hass: HomeAssistant,
+  ids: string[],
+  hours: number,
+  units: Record<string, string> = { power: "W" },
+): Promise<Record<string, Point[]>> {
   if (!ids.length) return {};
   const start = new Date(Date.now() - hours * 3600_000);
   const res = await hass.callWS<Record<string, Array<{ start: number | string; mean?: number | null }>>>({
@@ -126,7 +131,7 @@ export async function fetchHistory(hass: HomeAssistant, ids: string[], hours: nu
     statistic_ids: ids,
     period: "5minute",
     types: ["mean"],
-    units: { power: "W" },
+    units,
   });
   const out: Record<string, Point[]> = {};
   for (const id of ids) {

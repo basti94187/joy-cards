@@ -1,5 +1,6 @@
 import { ENERGY_CARD_TAG } from "./cards/energy-card/energy-card";
 import { ROOM_CARD_TAG } from "./cards/room-card/room-card";
+import { HEAT_PUMP_CARD_TAG } from "./cards/heat-pump-card/heat-pump-card";
 
 declare const __VERSION__: string;
 
@@ -14,6 +15,12 @@ window.customCards.push({
   type: ENERGY_CARD_TAG,
   name: "Joy Energy Card",
   description: "Energie zum Aufklappen: Überblick mit Netz, PV, Haus und Kosten, aufgeklappt Verlauf und Verbraucher. Daten aus dem Energie-Dashboard.",
+  preview: true,
+});
+window.customCards.push({
+  type: HEAT_PUMP_CARD_TAG,
+  name: "Joy Heat Pump Card",
+  description: "Wärmepumpe zum Aufklappen: Überblick mit Außen-, Vorlauf- und Warmwassertemperatur, Leistung und Effizienz, aufgeklappt Kreislauf, Tageswerte und Verlauf.",
   preview: true,
 });
 

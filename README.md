@@ -130,6 +130,48 @@ type: custom:joy-energy-card
 
 Alles lässt sich auch im visuellen Editor einstellen. Die Karte ist standardmäßig voll breit.
 
+### `custom:joy-heat-pump-card`
+
+Wärmepumpe als ein- und ausklappbare Karte, im selben dunklen Design. Funktioniert mit jeder Wärmepumpe: Du wählst die Entitäten selbst, nicht gesetzte Werte werden ausgeblendet.
+
+- **Kopfzeile:** Betriebsart und Leistung. Das Symbol leuchtet orange beim Heizen, blau bei Warmwasser und rot bei einer Störung; Enteisung und Störung erscheinen zusätzlich als Symbol.
+- **Eingeklappt:** Kacheln für Außen, Vorlauf (mit Soll), Warmwasser (mit Soll), Leistung (mit Strom heute) und Effizienz.
+- **Aufgeklappt:** Betrieb (Verdichter, Enteisung, Störung), Kreislauf (Vorlauf, Rücklauf, Spreizung, Durchfluss, Druck), Tageswerte mit Arbeitszahl, Verlauf (Temperaturen und Leistung) und weitere Werte nach Wahl.
+
+```yaml
+type: custom:joy-heat-pump-card
+state: sensor.wp_betriebsart
+power: sensor.wp_leistung
+outdoor: sensor.wp_aussentemperatur
+flow: sensor.wp_vorlauf
+flow_target: sensor.wp_vorlauf_soll
+return: sensor.wp_ruecklauf
+hot_water: water_heater.warmwasser
+hot_water_target: water_heater.warmwasser
+energy_today: sensor.wp_strom_heute
+heat_today:
+  - sensor.wp_waerme_heizen_heute
+  - sensor.wp_waerme_warmwasser_heute
+```
+
+| Option | Bedeutung |
+|---|---|
+| `name` / `icon` | Kopfzeile (Standard: Wärmepumpe / `mdi:heat-pump-outline`) |
+| `state` | Betriebszustand als Text |
+| `active` | binary_sensor „Verdichter läuft“; ohne: läuft ab `active_threshold` W (Standard 100) |
+| `power`, `compressor` | elektrische Leistung, Verdichter-Modulation |
+| `outdoor`, `flow`, `flow_target`, `return` | Temperaturen |
+| `hot_water`, `hot_water_target` | Sensor, number oder `water_heater` (aktuelle bzw. Solltemperatur) |
+| `pressure`, `flow_rate` | Anlagendruck, Durchfluss |
+| `energy_today`, `heat_today` | Tageszähler (Wh/kWh), auch als Liste, die addiert wird; ergibt die Tages-Arbeitszahl |
+| `cop` | fertiger COP-Sensor statt der berechneten Arbeitszahl |
+| `defrost`, `error` | binary_sensor für Enteisung und Störung |
+| `extra` | weitere Entitäten, auch mit `name` und `icon` |
+| `show_history` / `history_hours` | Verlauf an/aus, Zeitraum (Standard 24 h) |
+| `expanded` | startet aufgeklappt |
+
+Den Verlauf gibt es nur für Entitäten mit `state_class: measurement`.
+
 ## Entwicklung
 
 ```sh

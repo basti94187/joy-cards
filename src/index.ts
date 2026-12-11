@@ -3,6 +3,7 @@ import { ROOM_CARD_TAG } from "./cards/room-card/room-card";
 import { HEAT_PUMP_CARD_TAG } from "./cards/heat-pump-card/heat-pump-card";
 import { HEAT_PUMP_SCHEMA_CARD_TAG } from "./cards/heat-pump-card/heat-pump-schema-card";
 import { JOY_CARD_TAG } from "./cards/joy-card/joy-card";
+import { ENERGY_FLOW_CARD_TAG } from "./cards/energy-flow-card/energy-flow-card";
 
 declare const __VERSION__: string;
 
@@ -35,6 +36,12 @@ window.customCards.push({
   type: JOY_CARD_TAG,
   name: "Joy Card (Baukasten, Test)",
   description: "Baukasten zum Aufklappen: Abschnitte mit Knöpfen, Slidern, Werten, Diagrammen, Szenen und eingebetteten Karten, sortierbar und mit wählbarer Breite. Vorlage „Raum“ füllt alles aus dem Bereich.",
+  preview: true,
+});
+window.customCards.push({
+  type: ENERGY_FLOW_CARD_TAG,
+  name: "Joy Energy Flow Card",
+  description: "Energiefluss als Schaubild: PV, Netz, Haus, Speicher und Verbraucher mit Live-Werten und animierter Fließrichtung. Daten aus dem Energie-Dashboard, alles überschreibbar.",
   preview: true,
 });
 

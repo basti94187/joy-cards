@@ -1,6 +1,6 @@
 {
   "name": "joy-cards",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Eigene Dashboard-Karten für Home Assistant",
   "private": true,
   "type": "module",

@@ -1,0 +1,56 @@
+// Energiefluss-Karte: Typen und Standardwerte (ohne Lit).
+
+import type { EntityItem } from "../../shared/resolve";
+
+export const ENERGY_FLOW_CARD_TAG = "joy-energy-flow-card";
+export const ENERGY_FLOW_CARD_EDITOR_TAG = "joy-energy-flow-card-editor";
+
+export interface EnergyFlowCardConfig {
+  type: string;
+  name?: string;
+  icon?: string;
+
+  /** Leistung (W/kW). Leer = aus dem Energie-Dashboard */
+  grid_power?: string;
+  solar_power?: string;
+  battery_power?: string;
+  /** Ladestand des Speichers in % */
+  battery_soc?: string;
+  /** Speicher-Leistung umdrehen, wenn positiv = Laden bedeutet */
+  battery_invert?: boolean;
+  /** Netz-Leistung umdrehen, wenn positiv = Einspeisen bedeutet */
+  grid_invert?: boolean;
+
+  /** Verbraucher unten: Leistungs-Entitäten (auch mit name/icon). Leer = die größten aus dem Energie-Dashboard */
+  consumers?: Array<string | EntityItem>;
+  consumers_count?: number;
+
+  /** Kacheln unter dem Schaubild: Autarkie, Eigenverbrauch, Tageswerte */
+  show_stats?: boolean;
+}
+
+export const FLOW_DEFAULTS = {
+  name: "Energiefluss",
+  icon: "mdi:transmission-tower",
+  consumers_count: 4,
+  show_stats: true,
+};
+
+/** Passendes Icon für einen Verbraucher nach seinem Namen. */
+export function consumerIcon(name: string): string {
+  const n = name.toLowerCase();
+  const rules: Array<[RegExp, string]> = [
+    [/w(ä|ae)rmepumpe|heizung|warmwasser/, "mdi:heat-pump-outline"],
+    [/wallbox|auto|laden|charger/, "mdi:car-electric-outline"],
+    [/wasch/, "mdi:washing-machine"],
+    [/trockner/, "mdi:tumble-dryer"],
+    [/sp(ü|ue)l/, "mdi:dishwasher"],
+    [/tv|fernseh/, "mdi:television"],
+    [/licht|lampe|leuchte|spot|beleuchtung/, "mdi:lightbulb-outline"],
+    [/teich|pumpe/, "mdi:pump"],
+    [/k(ü|ue)hl|gefrier/, "mdi:fridge-outline"],
+    [/schreibtisch|pc|computer|b(ü|ue)ro/, "mdi:desktop-tower-monitor"],
+    [/herd|ofen|koch/, "mdi:stove"],
+  ];
+  return rules.find(([re]) => re.test(n))?.[1] ?? "mdi:power-plug-outline";
+}

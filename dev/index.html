@@ -137,6 +137,8 @@
     st("sensor.pv_leistung", "780", { device_class: "power", unit_of_measurement: "W", friendly_name: "PV Leistung" }),
     st("sensor.pv_energie", "1200", { device_class: "energy", unit_of_measurement: "kWh" }),
     st("input_number.preis_strom", "0.32", { unit_of_measurement: "€/kWh" }),
+    st("sensor.speicher_leistung", "-150", { device_class: "power", unit_of_measurement: "W", friendly_name: "Speicher Leistung" }),
+    st("sensor.speicher_soc", "64", { device_class: "battery", unit_of_measurement: "%", friendly_name: "Speicher Ladestand" }),
     ...[["wp", "Wärmepumpe", 210], ["wallbox", "Wallbox", 0], ["waschmaschine", "Waschmaschine", 1.9], ["tv", "TV Wohnzimmer", 85], ["teich", "Teich", 42], ["buero", "Schreibtisch", 64]].flatMap(([id, name, w]) => [
       st(`sensor.${id}_leistung`, String(w), { device_class: "power", unit_of_measurement: "W", friendly_name: `${name} Leistung` }),
       st(`sensor.${id}_energie`, "100", { device_class: "energy", unit_of_measurement: "kWh", friendly_name: name }),
@@ -238,7 +240,7 @@
         else states[id] = { ...s, state: next(s) };
       }
       current = { ...current, states };
-      [...cards, ...energyCards, ...hpCards, ...joyCards].forEach((c) => (c.hass = current));
+      [...cards, ...energyCards, ...hpCards, ...joyCards, ...flowCards].forEach((c) => (c.hass = current));
     },
   };
   let current = hass;
@@ -330,6 +332,20 @@
     return el;
   }).reverse();
   window.joyCards = joyCards;
+  // Energiefluss: aus dem Energie-Dashboard (mit Speicher) und eine feste Auswahl ohne Kacheln
+  const flowConfigs = [
+    { battery_power: "sensor.speicher_leistung", battery_soc: "sensor.speicher_soc" },
+    { name: "Energiefluss (eigene Verbraucher)", consumers: [{ entity: "sensor.wp_leistung", name: "Wärmepumpe" }, "sensor.wallbox_leistung"], show_stats: false },
+  ];
+  const flowCards = flowConfigs.map((c) => {
+    const el = document.createElement("joy-energy-flow-card");
+    el.setConfig({ type: "custom:joy-energy-flow-card", ...c });
+    el.hass = hass;
+    el.style.gridColumn = "1 / -1";
+    document.getElementById("grid").prepend(el);
+    return el;
+  }).reverse();
+  window.flowCards = flowCards;
   // Schema-Karte mit derselben Konfiguration wie die volle Wärmepumpenkarte
   const schema = document.createElement("joy-heat-pump-schema-card");
   schema.setConfig({ type: "custom:joy-heat-pump-schema-card", ...hpConfigs[0] });

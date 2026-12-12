@@ -137,6 +137,14 @@
     st("sensor.pv_leistung", "780", { device_class: "power", unit_of_measurement: "W", friendly_name: "PV Leistung" }),
     st("sensor.pv_energie", "1200", { device_class: "energy", unit_of_measurement: "kWh" }),
     st("input_number.preis_strom", "0.32", { unit_of_measurement: "€/kWh" }),
+    st("sensor.wasserzaehler", "1234.567", { device_class: "water", unit_of_measurement: "m³", friendly_name: "Wasserzähler" }),
+    st("sensor.wasser_durchfluss", "0.42", { device_class: "volume_flow_rate", unit_of_measurement: "m³/h", friendly_name: "Wasser Durchfluss" }),
+    st("valve.wasser_haupt", "open", { friendly_name: "Hauptventil" }),
+    st("input_number.preis_wasser", "5.5", { unit_of_measurement: "EUR/m³" }),
+    st("binary_sensor.leck_hwr", "off", { device_class: "moisture", friendly_name: "Leck HWR" }),
+    st("binary_sensor.leck_kueche", "off", { device_class: "moisture", friendly_name: "Leck Küche" }),
+    st("switch.garten_bewaesserung", "on", { friendly_name: "Garten Bewässerung" }),
+    st("sensor.waschmaschine_status", "run", { friendly_name: "Waschmaschine" }),
     st("sensor.speicher_leistung", "-150", { device_class: "power", unit_of_measurement: "W", friendly_name: "Speicher Leistung" }),
     st("sensor.speicher_soc", "64", { device_class: "battery", unit_of_measurement: "%", friendly_name: "Speicher Ladestand" }),
     ...[["wp", "Wärmepumpe", 210], ["wallbox", "Wallbox", 0], ["waschmaschine", "Waschmaschine", 1.9], ["tv", "TV Wohnzimmer", 85], ["teich", "Teich", 42], ["buero", "Schreibtisch", 64]].flatMap(([id, name, w]) => [
@@ -177,6 +185,7 @@
     energy_sources: [
       { type: "grid", stat_energy_from: "sensor.netz_bezug", stat_energy_to: "sensor.netz_einspeisung", stat_rate: "sensor.netz_leistung", entity_energy_price: "input_number.preis_strom" },
       { type: "solar", stat_energy_from: "sensor.pv_energie", stat_rate: "sensor.pv_leistung" },
+      { type: "water", stat_energy_from: "sensor.wasserzaehler", entity_energy_price: "input_number.preis_wasser" },
     ],
     device_consumption: [
       { stat_consumption: "sensor.wp_energie", stat_rate: "sensor.wp_leistung", name: "Wärmepumpe" },
@@ -192,6 +201,17 @@
   async function callWS(msg) {
     wsLog.push(msg.type + (msg.period ? ":" + msg.period : ""));
     if (msg.type === "energy/get_prefs") return PREFS;
+    if (msg.type === "recorder/statistics_during_period" && msg.period === "day" && msg.statistic_ids.includes("sensor.wasserzaehler")) {
+      // Wasser: Liter je Tag, am Wochenende mehr, heute bisher wenig
+      const start = new Date(msg.start_time);
+      const rows = [];
+      for (let d = new Date(start); d <= new Date(); d.setDate(d.getDate() + 1)) {
+        const isToday = d.toDateString() === new Date().toDateString();
+        const wkend = [0, 6].includes(d.getDay());
+        rows.push({ start: d.getTime(), change: isToday ? 86 : Math.round(140 + (wkend ? 90 : 0) + 40 * Math.sin(d.getDate())) });
+      }
+      return { "sensor.wasserzaehler": rows };
+    }
     if (msg.type === "recorder/statistics_during_period" && msg.period === "day") {
       return Object.fromEntries(msg.statistic_ids.filter((id) => id in TODAY).map((id) => [id, [{ start: Date.now(), change: TODAY[id] }]]));
     }
@@ -249,7 +269,7 @@
         else states[id] = { ...s, state: next(s) };
       }
       current = { ...current, states };
-      [...cards, ...energyCards, ...hpCards, ...joyCards, ...flowCards].forEach((c) => (c.hass = current));
+      [...cards, ...energyCards, ...hpCards, ...joyCards, ...flowCards, ...waterCards].forEach((c) => (c.hass = current));
     },
   };
   let current = hass;
@@ -365,6 +385,24 @@
     return el;
   }).reverse();
   window.flowCards = flowCards;
+  // Wasser: voll ausgestattet und minimal (nur Zähler aus dem Energie-Dashboard)
+  const waterConfigs = [
+    {
+      flow_rate: "sensor.wasser_durchfluss", valve: "valve.wasser_haupt",
+      hot_water: "water_heater.wp_warmwasser", hot_water_target: "water_heater.wp_warmwasser",
+      consumers: ["switch.garten_bewaesserung", "sensor.waschmaschine_status", { entity: "switch.teich_pumpe", name: "Teich" }],
+    },
+    { name: "Wasser (nur Zähler)", show_chart: false },
+  ];
+  const waterCards = waterConfigs.map((c) => {
+    const el = document.createElement("joy-water-card");
+    el.setConfig({ type: "custom:joy-water-card", ...c });
+    el.hass = hass;
+    el.style.gridColumn = "1 / -1";
+    document.getElementById("grid").prepend(el);
+    return el;
+  }).reverse();
+  window.waterCards = waterCards;
   // Schema-Karte mit derselben Konfiguration wie die volle Wärmepumpenkarte
   const schema = document.createElement("joy-heat-pump-schema-card");
   schema.setConfig({ type: "custom:joy-heat-pump-schema-card", ...hpConfigs[0], ...hpConfigs[1], name: "Wärmepumpe (Schema)" });

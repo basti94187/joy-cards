@@ -230,6 +230,36 @@ type: custom:joy-energy-flow-card
 | `consumers_count` | wie viele Verbraucher automatisch (Standard 4, die gerade am meisten ziehen) |
 | `show_stats` | Kacheln unter dem Schaubild (Standard an) |
 
+### `custom:joy-water-card`
+
+Wasser als **Schaubild** im Stil von Energiefluss und Wärmepumpe: Wasserzähler links, optional Hauptventil, Haus in der Mitte mit dem Durchfluss jetzt, Warmwasserspeicher rechts, Verbraucher unten (Bewässerung, Pumpe, Waschmaschine …). Fließt Wasser, laufen blaue Punkte; ist das Ventil zu, wird es rot und alles steht. Meldet ein Leckage-Sensor Wasser, werden Kopf und Haus rot.
+
+Darunter ein **Balkendiagramm je Tag** (Standard 14 Tage) und Kacheln: heute, gestern, 7 Tage, dieser Monat (jeweils mit Kosten), Durchschnitt pro Tag und Leckage-Sensoren.
+
+```yaml
+type: custom:joy-water-card
+flow_rate: sensor.wasser_durchfluss
+valve: valve.hauptventil
+hot_water: water_heater.warmwasser
+hot_water_target: water_heater.warmwasser
+consumers:
+  - switch.gartenbewaesserung
+  - entity: switch.teichpumpe
+    name: Teich
+```
+
+| Option | Bedeutung |
+|---|---|
+| `meter` | Wasserzähler (m³ oder L). Leer = Wasserquelle aus dem Energie-Dashboard |
+| `flow_rate` | Durchfluss jetzt (m³/h, L/min, L/h). Ohne: „läuft“, wenn sich der Zähler in den letzten 3 Minuten geändert hat |
+| `valve` | Hauptventil (valve, switch, input_boolean) |
+| `hot_water`, `hot_water_target` | Sensor, number oder water_heater |
+| `leak_sensors` | Leckage-Sensoren; leer = alle binary_sensor mit Geräteklasse `moisture` |
+| `consumers` | Entitäten, die zeigen, ob dort gerade Wasser läuft, auch mit `name`/`icon` |
+| `price` / `currency` | Preis je m³ (Entität oder Zahl); leer = aus dem Energie-Dashboard |
+| `show_chart` / `chart_days` | Balken je Tag an/aus, Anzahl Tage (7–31) |
+| `show_stats` | Kacheln an/aus |
+
 ### `custom:joy-card` (Baukasten, Test)
 
 Allgemeine Karte zum Aufklappen, die du aus Bausteinen zusammenstellst.

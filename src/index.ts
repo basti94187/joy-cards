@@ -4,6 +4,7 @@ import { HEAT_PUMP_CARD_TAG } from "./cards/heat-pump-card/heat-pump-card";
 import { HEAT_PUMP_SCHEMA_CARD_TAG } from "./cards/heat-pump-card/heat-pump-schema-card";
 import { JOY_CARD_TAG } from "./cards/joy-card/joy-card";
 import { ENERGY_FLOW_CARD_TAG } from "./cards/energy-flow-card/energy-flow-card";
+import { WATER_CARD_TAG } from "./cards/water-card/water-card";
 
 declare const __VERSION__: string;
 
@@ -42,6 +43,12 @@ window.customCards.push({
   type: ENERGY_FLOW_CARD_TAG,
   name: "Joy Energy Flow Card",
   description: "Energiefluss als Schaubild: PV, Netz, Haus, Speicher und Verbraucher mit Live-Werten und animierter Fließrichtung. Daten aus dem Energie-Dashboard, alles überschreibbar.",
+  preview: true,
+});
+window.customCards.push({
+  type: WATER_CARD_TAG,
+  name: "Joy Water Card",
+  description: "Wasser als Schaubild: Zähler, Hauptventil, Haus mit Durchfluss, Warmwasser und Verbraucher, dazu Verbrauch je Tag, Woche, Monat und Kosten. Leckage-Warnung.",
   preview: true,
 });
 

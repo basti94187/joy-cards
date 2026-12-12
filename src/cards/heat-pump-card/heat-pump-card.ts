@@ -199,13 +199,50 @@ export class JoyHeatPumpCard extends LitElement {
     const hotWater = !!stateText && HOT_WATER.test(stateText) && !OFF_TEXT.test(stateText);
     const defrost = isOn(this._st(c.defrost));
     const error = isOn(this._st(c.error));
-    const energy = this._kwh(c.energy_today);
-    const heat = this._kwh(c.heat_today);
-    const workRatio = energy && heat !== undefined && energy > 0.05 ? heat / energy : undefined;
+    const today = this._balance(c.energy_today, c.heat_today, 0.05);
+    const total = this._balance(c.energy_total, c.heat_total, 1);
     const cop = c.cop ? this._num(c.cop) : undefined;
     const flow = this._num(c.flow);
     const ret = this._num(c.return);
-    return { power, active, stateText, hotWater, defrost, error, energy, heat, workRatio, cop, flow, ret };
+    return {
+      power,
+      active,
+      stateText,
+      hotWater,
+      defrost,
+      error,
+      energy: today.energy,
+      heat: today.heat,
+      workRatio: today.ratio,
+      energyTotal: total.energy,
+      heatTotal: total.heat,
+      workRatioTotal: total.ratio,
+      cop,
+      flow,
+      ret,
+    };
+  }
+
+  /**
+   * Strom, Wärme und Arbeitszahl aus zwei Zählern. Zählen die Wärmezähler nur die Umweltwärme
+   * (`heat_is_ambient`), ist die erzeugte Wärme Umweltwärme + Strom.
+   * `minEnergy`: darunter ist die Arbeitszahl zu ungenau und entfällt.
+   */
+  protected _balance(energyIds: EntitySum | undefined, heatIds: EntitySum | undefined, minEnergy: number) {
+    const energy = this._kwh(energyIds);
+    const raw = this._kwh(heatIds);
+    const heat = raw === undefined ? undefined : this._c.heat_is_ambient ? (energy === undefined ? undefined : raw + energy) : raw;
+    const ratio = energy !== undefined && heat !== undefined && energy > minEnergy ? heat / energy : undefined;
+    return { energy, heat, ratio };
+  }
+
+  /** Untertitel der Effizienz-Kachel: der Wert, der nicht groß steht. */
+  protected _efficiencySub(v: ReturnType<JoyHeatPumpCard["_values"]>): string {
+    const c = this._c;
+    const total = v.workRatioTotal !== undefined ? `gesamt ${fmtNum(v.workRatioTotal, "", 1)}` : "";
+    if (c.cop) return [v.workRatio !== undefined ? `heute ${fmtNum(v.workRatio, "", 1)}` : "", total].filter(Boolean).join(" · ") || "COP";
+    if (v.workRatio !== undefined) return total || "Wärme ÷ Strom heute";
+    return "seit Inbetriebnahme";
   }
 
   // --- Anzeige -------------------------------------------------------------------
@@ -247,13 +284,13 @@ export class JoyHeatPumpCard extends LitElement {
         ),
       );
     }
-    if (c.cop || v.workRatio !== undefined) {
+    if (c.cop || v.workRatio !== undefined || v.workRatioTotal !== undefined) {
       tiles.push(
         this._tile(
           "Effizienz",
           "mdi:leaf",
-          fmtNum(c.cop ? v.cop : v.workRatio, "", 1),
-          c.cop ? (v.workRatio !== undefined ? `heute ${fmtNum(v.workRatio, "", 1)}` : "COP") : "Wärme ÷ Strom heute",
+          fmtNum(c.cop ? v.cop : v.workRatio ?? v.workRatioTotal, "", 1),
+          this._efficiencySub(v),
           "good",
           c.cop,
         ),
@@ -345,6 +382,13 @@ export class JoyHeatPumpCard extends LitElement {
     if (v.workRatio !== undefined) heute.push({ label: "Arbeitszahl", value: fmtNum(v.workRatio, "", 2), tone: "good" });
     if (c.cop) heute.push({ label: "COP", value: fmtNum(v.cop, "", 1), entity: c.cop });
     parts.push(this._group("Heute", heute));
+
+    // Gesamt (seit Inbetriebnahme)
+    const gesamt: Stat[] = [];
+    if (c.energy_total) gesamt.push({ label: "Strom", value: fmtKWh(v.energyTotal), entity: toList(c.energy_total)[0] });
+    if (c.heat_total) gesamt.push({ label: "Wärme", value: fmtKWh(v.heatTotal), entity: toList(c.heat_total)[0] });
+    if (v.workRatioTotal !== undefined) gesamt.push({ label: "Arbeitszahl", value: fmtNum(v.workRatioTotal, "", 2), tone: "good" });
+    parts.push(this._group("Gesamt", gesamt));
 
     if (c.show_history && this._historyIds().length) parts.push(this._renderHistory());
 

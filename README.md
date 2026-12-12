@@ -165,6 +165,8 @@ heat_today:
 | `hot_water`, `hot_water_target` | Sensor, number oder `water_heater` (aktuelle bzw. Solltemperatur) |
 | `pressure`, `flow_rate` | Anlagendruck, Durchfluss |
 | `energy_today`, `heat_today` | Tageszähler (Wh/kWh), auch als Liste, die addiert wird; ergibt die Tages-Arbeitszahl |
+| `energy_total`, `heat_total` | Gesamtzähler (Wh/kWh), auch als Liste; ergibt die Arbeitszahl seit Inbetriebnahme (Gruppe „Gesamt“, in der Effizienz-Kachel „gesamt …“) |
+| `heat_is_ambient` | `true`, wenn die Wärmezähler nur die **Umweltwärme** zählen (z. B. „Ertrag“/Yield bei Vaillant eBUS). Die Karte rechnet dann den Strom dazu: Wärme = Umweltwärme + Strom. Ohne diese Option wäre die Arbeitszahl um 1 zu niedrig. Gilt für heute und gesamt |
 | `cop` | fertiger COP-Sensor statt der berechneten Arbeitszahl |
 | `defrost`, `error` | binary_sensor für Enteisung und Störung |
 | `extra` | weitere Entitäten, auch mit `name` und `icon` |
@@ -172,6 +174,24 @@ heat_today:
 | `expanded` | startet aufgeklappt |
 
 Den Verlauf gibt es nur für Entitäten mit `state_class: measurement`.
+
+Beispiel Vaillant aroTHERM über die Integration „Vaillant eBUS“ (Heizen und Warmwasser zusammen):
+
+```yaml
+energy_today:
+  - sensor.vaillant_arotherm_heat_pump_heating_electricity_today
+  - sensor.domestic_hot_water_dhw_electricity_today
+heat_today:
+  - sensor.vaillant_arotherm_heat_pump_yield_heating_today
+  - sensor.vaillant_arotherm_heat_pump_yield_dhw_today
+energy_total:
+  - sensor.vaillant_arotherm_heat_pump_heating_electricity_total
+  - sensor.domestic_hot_water_dhw_electricity_total
+heat_total:
+  - sensor.vaillant_arotherm_heat_pump_yield_heating
+  - sensor.vaillant_arotherm_heat_pump_yield_dhw
+heat_is_ambient: true
+```
 
 ### `custom:joy-heat-pump-schema-card`
 

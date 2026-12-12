@@ -26,6 +26,9 @@ const LABELS: Record<string, string> = {
   flow_rate: "Durchfluss",
   energy_today: "Strom heute",
   heat_today: "Wärme heute",
+  energy_total: "Strom gesamt",
+  heat_total: "Wärme gesamt",
+  heat_is_ambient: "Wärme ist Umweltwärme (Strom dazurechnen)",
   cop: "COP / Arbeitszahl",
   extra: "Weitere Werte",
   show_history: "Verlauf",
@@ -41,13 +44,17 @@ const HELPERS: Record<string, string> = {
   hot_water_target: "Sensor, number oder water_heater (Solltemperatur).",
   energy_today: "Tageszähler, die um Mitternacht zurückgesetzt werden. Mehrere werden addiert.",
   heat_today: "Tageszähler der erzeugten Wärme. Mit Strom heute ergibt das die Tages-Arbeitszahl.",
+  energy_total: "Gesamtzähler seit Inbetriebnahme. Mehrere werden addiert.",
+  heat_total: "Gesamtzähler der Wärme. Mit Strom gesamt ergibt das die Arbeitszahl seit Inbetriebnahme.",
+  heat_is_ambient:
+    "Einschalten, wenn die Wärmezähler nur die Umweltwärme zählen (z. B. „Ertrag“/Yield bei Vaillant eBUS). Sonst ist die Arbeitszahl um 1 zu niedrig.",
   cop: "Fertiger Wert der Wärmepumpe. Leer = aus Wärme und Strom heute berechnet.",
   extra: "Erscheinen aufgeklappt als eigene Gruppe.",
   show_history: "Vorlauf, Rücklauf, Außentemperatur und Leistung aus den Langzeitstatistiken.",
 };
 
-const MULTI = new Set(["energy_today", "heat_today", "extra"]);
-const OPTION_KEYS = ["show_history", "history_hours", "active_threshold", "expanded"] as const;
+const MULTI = new Set(["energy_today", "heat_today", "energy_total", "heat_total", "extra"]);
+const OPTION_KEYS = ["show_history", "history_hours", "active_threshold", "expanded", "heat_is_ambient"] as const;
 
 const toList = (v: unknown): string[] =>
   v === undefined || v === null || v === "" ? [] : (Array.isArray(v) ? v : [v]).map((x) => (typeof x === "string" ? x : (x as EntityItem).entity));
@@ -166,6 +173,9 @@ export function buildSchema(data: FormData, schemaCard = false): unknown[] {
       schema: [
         { name: "energy_today", selector: { entity: { multiple: true, filter: { domain: "sensor", device_class: "energy" } } } },
         { name: "heat_today", selector: { entity: { multiple: true, filter: { domain: "sensor", device_class: "energy" } } } },
+        { name: "energy_total", selector: { entity: { multiple: true, filter: { domain: "sensor", device_class: "energy" } } } },
+        { name: "heat_total", selector: { entity: { multiple: true, filter: { domain: "sensor", device_class: "energy" } } } },
+        { name: "heat_is_ambient", selector: { boolean: {} } },
         { name: "cop", selector: SENSOR() },
       ],
     },

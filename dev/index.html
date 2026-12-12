@@ -161,6 +161,15 @@
     st("sensor.wp_waerme_heizen_heute", "19.4", { device_class: "energy", unit_of_measurement: "kWh" }),
     st("sensor.wp_waerme_ww_heute", "2.2", { device_class: "energy", unit_of_measurement: "kWh" }),
     st("sensor.wp_cop_monat", "3.4", { friendly_name: "COP Heizen Monat" }),
+    // Wie Vaillant eBUS: „Ertrag“ = Umweltwärme, Strom getrennt nach Heizen/Warmwasser
+    st("sensor.wp_strom_ww_heute", "507.4", { device_class: "energy", unit_of_measurement: "Wh" }),
+    st("sensor.wp_ertrag_heizen_heute", "22.1", { device_class: "energy", unit_of_measurement: "kWh" }),
+    st("sensor.wp_ertrag_ww_heute", "0.9", { device_class: "energy", unit_of_measurement: "kWh" }),
+    st("sensor.wp_strom_heizen_gesamt", "596819", { device_class: "energy", unit_of_measurement: "Wh" }),
+    st("sensor.wp_strom_ww_gesamt", "84393.1", { device_class: "energy", unit_of_measurement: "Wh" }),
+    st("sensor.wp_ertrag_heizen_gesamt", "1389", { device_class: "energy", unit_of_measurement: "kWh" }),
+    st("sensor.wp_ertrag_ww_gesamt", "150", { device_class: "energy", unit_of_measurement: "kWh" }),
+    st("sensor.wp_strom_heizen_heute", "11386.3", { device_class: "energy", unit_of_measurement: "Wh" }),
   ].map((s) => [s.entity_id, s]));
 
   // Antworten wie HAs WebSocket-API (energy/get_prefs, recorder/statistics_during_period)
@@ -288,6 +297,16 @@
       energy_today: "sensor.wp_strom_heute", heat_today: ["sensor.wp_waerme_heizen_heute"],
       extra: [{ entity: "sensor.wp_cop_monat", name: "COP Monat", icon: "mdi:calendar-month" }],
     },
+    {
+      name: "Wärmepumpe (Umweltwärme + gesamt)", expanded: true, show_history: false,
+      state: "sensor.wp_betriebsart", power: "sensor.wp_elektrisch", outdoor: "sensor.wp_aussen",
+      flow: "sensor.wp_vorlauf", return: "sensor.wp_ruecklauf", hot_water: "water_heater.wp_warmwasser",
+      energy_today: ["sensor.wp_strom_heizen_heute", "sensor.wp_strom_ww_heute"],
+      heat_today: ["sensor.wp_ertrag_heizen_heute", "sensor.wp_ertrag_ww_heute"],
+      energy_total: ["sensor.wp_strom_heizen_gesamt", "sensor.wp_strom_ww_gesamt"],
+      heat_total: ["sensor.wp_ertrag_heizen_gesamt", "sensor.wp_ertrag_ww_gesamt"],
+      heat_is_ambient: true,
+    },
     { name: "Wärmepumpe (minimal)", outdoor: "sensor.wp_aussen", flow: "sensor.wp_vorlauf", power: "sensor.wp_elektrisch", show_history: false },
   ];
   const hpCards = hpConfigs.map((c) => {
@@ -348,7 +367,7 @@
   window.flowCards = flowCards;
   // Schema-Karte mit derselben Konfiguration wie die volle Wärmepumpenkarte
   const schema = document.createElement("joy-heat-pump-schema-card");
-  schema.setConfig({ type: "custom:joy-heat-pump-schema-card", ...hpConfigs[0] });
+  schema.setConfig({ type: "custom:joy-heat-pump-schema-card", ...hpConfigs[0], ...hpConfigs[1], name: "Wärmepumpe (Schema)" });
   schema.hass = hass;
   schema.style.gridColumn = "1 / -1";
   document.getElementById("grid").prepend(schema);

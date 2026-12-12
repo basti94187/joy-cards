@@ -37,6 +37,15 @@ export interface HeatPumpCardConfig {
   energy_today?: EntitySum;
   /** Wärme heute (Tageszähler, Wh/kWh) */
   heat_today?: EntitySum;
+  /** Strom gesamt (Gesamtzähler, Wh/kWh) – für die Arbeitszahl seit Inbetriebnahme */
+  energy_total?: EntitySum;
+  /** Wärme gesamt (Gesamtzähler, Wh/kWh) */
+  heat_total?: EntitySum;
+  /**
+   * Die Wärmezähler zählen nur die Umweltwärme (z. B. „Ertrag“/Yield bei Vaillant eBUS).
+   * Dann ist die erzeugte Wärme = Umweltwärme + Strom; die Karte rechnet den Strom dazu.
+   */
+  heat_is_ambient?: boolean;
   /** Fertige Effizienz (COP/JAZ) statt aus Wärme/Strom berechnet */
   cop?: string;
 
@@ -59,6 +68,7 @@ export const HEAT_PUMP_DEFAULTS = {
   show_history: true,
   history_hours: 24,
   active_threshold: 100,
+  heat_is_ambient: false,
 };
 
 /** Alle Entitäts-Felder in Anzeige-Reihenfolge (für Editor und Aktualisierung). */
@@ -77,6 +87,8 @@ export const ENTITY_KEYS = [
   "compressor",
   "energy_today",
   "heat_today",
+  "energy_total",
+  "heat_total",
   "cop",
   "defrost",
   "error",

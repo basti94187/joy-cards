@@ -57,6 +57,7 @@ export class JoyHeatPumpSchemaCard extends JoyHeatPumpCard {
     if (c.energy_today) stats.push({ label: "Strom heute", value: fmtKWh(v.energy), entity: toList(c.energy_today)[0] });
     if (c.heat_today) stats.push({ label: "Wärme heute", value: fmtKWh(v.heat), entity: toList(c.heat_today)[0] });
     if (v.workRatio !== undefined) stats.push({ label: "Arbeitszahl heute", value: fmtNum(v.workRatio, "", 2), tone: "good" });
+    if (v.workRatioTotal !== undefined) stats.push({ label: "Arbeitszahl gesamt", value: fmtNum(v.workRatioTotal, "", 2), tone: "good" });
     if (c.cop) stats.push({ label: "COP", value: fmtNum(v.cop, "", 1), entity: c.cop, tone: "good" });
     if (v.flow !== undefined && v.ret !== undefined) stats.push({ label: "Spreizung", value: fmtNum(v.flow - v.ret, "K", 1) });
     if (c.pressure) stats.push({ label: "Druck", value: fmtNum(this._num(c.pressure), this._unit(c.pressure), 1), entity: c.pressure });

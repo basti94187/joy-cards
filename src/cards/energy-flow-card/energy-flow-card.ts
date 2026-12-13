@@ -5,6 +5,7 @@ import { LitElement, css, html, nothing, svg, type PropertyValues, type Template
 import { customElement, property, state } from "lit/decorators.js";
 import { joyBaseStyles } from "../../shared/theme";
 import { flowStyles } from "../../shared/flow-styles";
+import { syncFlowDots } from "../../shared/flow-anim";
 import { trackKeyboardFocus } from "../../shared/focus";
 import type { EntityItem } from "../../shared/resolve";
 import { fireEvent, type HomeAssistant } from "../../shared/types";
@@ -105,6 +106,7 @@ export class JoyEnergyFlowCard extends LitElement {
       this._loadPrefs().then(() => this._refresh());
       this._schedule();
     }
+    syncFlowDots(this.shadowRoot);
   }
 
   private _schedule(): void {
@@ -277,7 +279,9 @@ export class JoyEnergyFlowCard extends LitElement {
     const line = (d: string, kind: string, w: number, reverse = false) => {
       const on = w > IDLE_W;
       lines.push(svg`<path class="pipe ${kind} ${on ? "on" : ""}" d=${d} style="stroke-width:${on ? flowWidth(w) : 2.5}px"></path>`);
-      if (on) lines.push(svg`<path class="dots ${kind} ${reverse ? "rev" : ""}" d=${d} style="animation-duration:${flowDur(w).toFixed(2)}s"></path>`);
+      // Punkte immer im DOM, Tempo als Rate (Durchläufe je Sekunde), negativ = rückwärts
+      const rate = on ? (reverse ? -1 : 1) / flowDur(w) : 0;
+      lines.push(svg`<path class="dots ${kind} ${on ? "" : "off"}" d=${d} data-rate=${rate.toFixed(3)}></path>`);
     };
 
     if (v.hasSolar) {

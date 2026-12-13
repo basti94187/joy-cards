@@ -6,6 +6,7 @@ import { LitElement, css, html, nothing, svg, type PropertyValues, type Template
 import { customElement, property, state } from "lit/decorators.js";
 import { joyBaseStyles } from "../../shared/theme";
 import { flowStyles } from "../../shared/flow-styles";
+import { syncFlowDots } from "../../shared/flow-anim";
 import { trackKeyboardFocus } from "../../shared/focus";
 import { domainOf, type EntityItem } from "../../shared/resolve";
 import { fireEvent, type HassEntity, type HomeAssistant } from "../../shared/types";
@@ -104,6 +105,7 @@ export class JoyWaterCard extends LitElement {
       this._loadPrefs().then(() => this._refresh());
       this._schedule();
     }
+    syncFlowDots(this.shadowRoot);
   }
 
   private _schedule(): void {
@@ -309,9 +311,10 @@ export class JoyWaterCard extends LitElement {
     const consumers = this._consumers();
     const lines: TemplateResult[] = [];
     const dur = v.lpm !== undefined ? Math.max(0.45, 2.2 - Math.log10(Math.max(v.lpm, 0.5) + 1) * 1.1) : 1.2;
-    const line = (d: string, kind: string, on: boolean, dots = on) => {
+    const line = (d: string, kind: string, on: boolean, dots: boolean | null = on) => {
       lines.push(svg`<path class="pipe ${kind} ${on ? "on" : ""}" d=${d} style="stroke-width:${on ? 4.5 : 2.5}px"></path>`);
-      if (dots) lines.push(svg`<path class="dots ${kind}" d=${d} style="animation-duration:${dur.toFixed(2)}s"></path>`);
+      // Punkte immer im DOM (außer bei Leitungen ganz ohne Punkte), Tempo als Rate statt Dauer
+      if (dots !== null) lines.push(svg`<path class="dots ${kind} ${dots ? "" : "off"}" d=${d} data-rate=${dots ? (1 / dur).toFixed(3) : "0"}></path>`);
     };
     const flowing = v.flowing && !v.valveClosed;
 
@@ -322,7 +325,7 @@ export class JoyWaterCard extends LitElement {
       line("M76,66 H182", "cold", flowing);
     }
     // Warmwasser: Leitung farbig, aber ohne Punkte, weil der Zähler nicht sagt, wie viel davon warm ist
-    if (c.hot_water) line("M258,66 H324", "hot", true, false);
+    if (c.hot_water) line("M258,66 H324", "hot", true, null);
 
     const n = consumers.length;
     const span = Math.min(320, (n - 1) * 90);

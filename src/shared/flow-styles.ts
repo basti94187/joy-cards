@@ -83,10 +83,12 @@ export const flowStyles = css`
         stroke-linecap: round;
         stroke-dasharray: 1 13;
         vector-effect: non-scaling-stroke;
-        animation: flow linear infinite;
+        /* Feste Dauer; Tempo und Richtung setzt syncFlowDots über die Abspielrate */
+        animation: flow 1s linear infinite;
+        transition: opacity 0.4s;
       }
-      .dots.rev {
-        animation-direction: reverse;
+      .dots.off {
+        opacity: 0;
       }
       @keyframes flow {
         to {

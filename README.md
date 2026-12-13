@@ -212,7 +212,7 @@ Heizen oder Warmwasser erkennt die Karte am Text der Betriebsart (`state`, z. B.
 
 ### `custom:joy-energy-flow-card`
 
-Energiefluss als **Schaubild** im Stil der Wärmepumpen-Schema-Karte: PV oben, Netz links, Haus in der Mitte, Speicher rechts (optional, mit direkter Leitung PV → Speicher), unten die größten Verbraucher, „Weitere“ (Summe der übrigen) und „Nicht erfasst“ (Haus minus alles Gemessene). Leitungen mit Strom leuchten in ihrer Farbe (PV gelb, Bezug orange, Einspeisung grün, Speicher lila, Verbraucher blau) und zeigen mit laufenden Punkten die Richtung. Je mehr Leistung, desto schneller und dicker. Aktive Quellen bekommen einen farbigen Ring; der Ring des Hauses zeigt als Kreisdiagramm, woher der Strom gerade kommt. Darunter Kacheln: Autarkie und Eigenverbrauch jetzt, Bezug, Einspeisung und PV heute.
+Energiefluss als **Schaubild** im Stil der Wärmepumpen-Schema-Karte: PV oben, Netz links, Haus in der Mitte, Speicher rechts (optional, mit direkter Leitung PV → Speicher), unten die größten Verbraucher, „Weitere“ (Summe der übrigen) und „Nicht erfasst“ (Haus minus alles Gemessene). Leitungen mit Strom leuchten in ihrer Farbe (PV gelb, Bezug orange, Einspeisung grün, Speicher lila, Verbraucher blau) und zeigen mit laufenden Punkten die Richtung. Je mehr Leistung, desto schneller und dicker. Aktive Quellen bekommen einen farbigen Ring; der Ring des Hauses zeigt als Kreisdiagramm, woher der Strom gerade kommt. Darunter Kacheln: Autarkie und PV-Eigenverbrauch (jeweils jetzt und heute), Bezug, Einspeisung und PV heute.
 
 Ohne Einstellungen kommt alles aus dem **Energie-Dashboard**:
 

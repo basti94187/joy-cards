@@ -416,20 +416,39 @@ export class JoyEnergyFlowCard extends LitElement {
   private _renderStats(v: ReturnType<JoyEnergyFlowCard["_values"]>): TemplateResult | typeof nothing {
     const p = this._prefs;
     const t = this._today;
-    const stats: Array<{ label: string; value: string; tone?: string; entity?: string }> = [];
-    if (v.autarky !== undefined) stats.push({ label: "Autarkie jetzt", value: `${de(v.autarky)} %`, tone: "good" });
-    if (v.selfUse !== undefined) stats.push({ label: "Eigenverbrauch jetzt", value: `${de(v.selfUse)} %`, tone: "warm" });
-    if (p?.gridImport) stats.push({ label: "Bezug heute", value: fmtKWh(t[p.gridImport]), entity: p.gridImport });
-    if (p?.gridExport) stats.push({ label: "Einspeisung heute", value: fmtKWh(t[p.gridExport]), entity: p.gridExport });
-    if (p?.solarEnergy.length) {
-      const vals = p.solarEnergy.map((id) => t[id]).filter((x): x is number => x !== undefined);
-      stats.push({ label: "PV heute", value: fmtKWh(vals.length ? vals.reduce((a, b) => a + b, 0) : undefined), entity: p.solarEnergy[0] });
+    const imp = p?.gridImport ? t[p.gridImport] : undefined;
+    const exp = p?.gridExport ? t[p.gridExport] : undefined;
+    const pvVals = (p?.solarEnergy ?? []).map((id) => t[id]).filter((x): x is number => x !== undefined);
+    const pv = pvVals.length ? pvVals.reduce((a, b) => a + b, 0) : undefined;
+
+    // Heute: Haus = Bezug − Einspeisung + PV (ohne Speicher-Bilanz)
+    const houseToday = imp !== undefined ? imp - (exp ?? 0) + (pv ?? 0) : undefined;
+    const autarkyToday =
+      imp !== undefined && houseToday !== undefined && houseToday > 0.01 ? Math.max(0, Math.min(100, (1 - imp / houseToday) * 100)) : undefined;
+    const selfUseToday = pv !== undefined && pv > 0.01 ? Math.max(0, Math.min(100, ((pv - (exp ?? 0)) / pv) * 100)) : undefined;
+
+    const pct = (x?: number) => (x === undefined ? "–" : `${de(x)} %`);
+    const stats: Array<{ label: string; value: string; today?: string; tone?: string; entity?: string }> = [];
+    if (v.autarky !== undefined || autarkyToday !== undefined) {
+      stats.push({ label: "Autarkie", value: pct(v.autarky), today: pct(autarkyToday), tone: "good" });
     }
+    if (v.hasSolar && (v.selfUse !== undefined || selfUseToday !== undefined)) {
+      stats.push({ label: "PV Eigenverbrauch", value: pct(v.selfUse), today: pct(selfUseToday), tone: "warm" });
+    }
+    if (p?.gridImport) stats.push({ label: "Bezug heute", value: fmtKWh(imp), entity: p.gridImport });
+    if (p?.gridExport) stats.push({ label: "Einspeisung heute", value: fmtKWh(exp), entity: p.gridExport });
+    if (p?.solarEnergy.length) stats.push({ label: "PV heute", value: fmtKWh(pv), entity: p.solarEnergy[0] });
     if (!stats.length) return nothing;
     return html`<div class="stats">
       ${stats.map(
         (s) => html`<button class="stat ${s.tone ?? ""}" ?disabled=${!s.entity} @click=${(e: Event) => s.entity && this._moreInfo(e, s.entity)}>
-          <span class="stat-label">${s.label}</span><span class="stat-value">${s.value}</span>
+          <span class="stat-label">${s.label}</span>
+          ${s.today !== undefined
+            ? html`<span class="stat-pair">
+                <span class="stat-value">${s.value}<small>jetzt</small></span>
+                <span class="stat-today">${s.today}<small>heute</small></span>
+              </span>`
+            : html`<span class="stat-value">${s.value}</span>`}
         </button>`,
       )}
     </div>`;
@@ -451,6 +470,26 @@ export class JoyEnergyFlowCard extends LitElement {
       .node.top {
         flex-direction: column-reverse;
         transform: translate(-50%, calc(-100% + var(--s) / 2));
+      }
+      /* Kacheln mit Wert jetzt und heute im selben Feld */
+      .stat-pair {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        column-gap: 10px;
+      }
+      .stat-value small,
+      .stat-today small {
+        font-size: 11px;
+        font-weight: 400;
+        color: var(--_text-2);
+        margin-left: 3px;
+      }
+      .stat-today {
+        font-size: 13px;
+        font-weight: 600;
+        color: color-mix(in srgb, var(--_tone) 75%, var(--_text-2));
+        font-variant-numeric: tabular-nums;
       }
       /* Speicher: Ladestand im Kreis, Ring füllt sich mit dem Ladestand */
       .node.battery.has-soc .circle {

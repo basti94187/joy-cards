@@ -21,6 +21,7 @@ const LABELS: Record<string, string> = {
   show_other: "Knoten „Weitere“ (Summe der übrigen)",
   show_unmeasured: "Knoten „Nicht erfasst“ (Haus minus gemessene)",
   show_stats: "Kacheln: Autarkie, Eigenverbrauch, Tageswerte",
+  view: "Ansicht beim Laden",
 };
 
 const HELPERS: Record<string, string> = {
@@ -31,12 +32,12 @@ const HELPERS: Record<string, string> = {
   consumers: "Leer = alle Verbraucher aus dem Energie-Dashboard. Die größten erscheinen einzeln, der Rest unter „Weitere“.",
 };
 
-const KEYS = ["name", "icon", "grid_power", "grid_invert", "solar_power", "battery_power", "battery_soc", "battery_invert", "consumers_count", "show_other", "show_unmeasured", "show_stats"] as const;
+const KEYS = ["name", "icon", "grid_power", "grid_invert", "solar_power", "battery_power", "battery_soc", "battery_invert", "consumers_count", "show_other", "show_unmeasured", "show_stats", "view"] as const;
 
 const ids = (list: EnergyFlowCardConfig["consumers"]) => (list ?? []).map((x) => (typeof x === "string" ? x : x.entity));
 
 export function toForm(config: EnergyFlowCardConfig): FormData {
-  const data: FormData = { ...FLOW_DEFAULTS, name: undefined, icon: undefined, grid_invert: false, battery_invert: false };
+  const data: FormData = { ...FLOW_DEFAULTS, name: undefined, icon: undefined, grid_invert: false, battery_invert: false, view: "live" };
   for (const k of KEYS) if (config[k] !== undefined) data[k] = config[k];
   data.consumers = ids(config.consumers);
   return data;
@@ -44,7 +45,7 @@ export function toForm(config: EnergyFlowCardConfig): FormData {
 
 export function fromForm(data: FormData, original: EnergyFlowCardConfig): EnergyFlowCardConfig {
   const config: Record<string, unknown> = { ...original };
-  const defaults: Record<string, unknown> = { ...FLOW_DEFAULTS, grid_invert: false, battery_invert: false };
+  const defaults: Record<string, unknown> = { ...FLOW_DEFAULTS, grid_invert: false, battery_invert: false, view: "live" };
   for (const k of KEYS) {
     const v = data[k];
     if (v === undefined || v === "" || v === null || v === defaults[k]) delete config[k];
@@ -99,6 +100,10 @@ export function buildSchema(_data: FormData): unknown[] {
       ],
     },
     { name: "show_stats", selector: { boolean: {} } },
+    {
+      name: "view",
+      selector: { select: { mode: "dropdown", options: [{ value: "live", label: "Live (Leistung jetzt)" }, { value: "today", label: "Heute (kWh seit Mitternacht)" }] } },
+    },
   ];
 }
 

@@ -14,7 +14,9 @@ const FAR_AHEAD_MS = 1e9;
 export function syncFlowDots(root: ShadowRoot | null): void {
   root?.querySelectorAll<SVGPathElement>("path.dots").forEach((el) => {
     const rate = Number(el.dataset.rate ?? 0);
-    const anim = el.getAnimations?.()[0];
+    // Gezielt die Flussanimation: das Ein-/Ausblenden (opacity-Übergang) ist ebenfalls eine Animation
+    // und darf nicht angehalten oder beschleunigt werden.
+    const anim = el.getAnimations?.().find((a) => (a as CSSAnimation).animationName === "flow");
     if (!anim) return; // z. B. bei „Bewegung reduzieren“
     if (!el.dataset.started) {
       el.dataset.started = "1";

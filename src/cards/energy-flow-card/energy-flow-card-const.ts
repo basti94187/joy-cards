@@ -32,6 +32,8 @@ export interface EnergyFlowCardConfig {
 
   /** Kacheln unter dem Schaubild: Autarkie, Eigenverbrauch, Tageswerte */
   show_stats?: boolean;
+  /** Ansicht des Schaubilds beim Laden: live (Leistung jetzt) oder today (kWh seit Mitternacht) */
+  view?: "live" | "today";
 }
 
 export const FLOW_DEFAULTS = {

@@ -1,5 +1,7 @@
 // Energiefluss als Schaubild: PV oben, Netz links, Haus in der Mitte, Speicher rechts, Verbraucher unten.
-// Leitungen zeigen mit laufenden Punkten, wohin der Strom gerade fließt; je mehr Leistung, desto schneller und dicker.
+// Leitungen zeigen mit laufenden Punkten, wohin der Strom fließt; je mehr, desto schneller und dicker.
+// Oben rechts schaltet man das Schaubild zwischen „Live“ (Leistung jetzt) und „Heute“ (kWh seit Mitternacht) um;
+// die Kacheln darunter bleiben dabei gleich.
 
 import { LitElement, css, html, nothing, svg, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
@@ -26,6 +28,10 @@ const W = 400;
 const H = 316;
 /** Unter dieser Leistung gilt eine Leitung als still. */
 const IDLE_W = 5;
+/** Heute: unter dieser Energie gilt eine Leitung als still. */
+const IDLE_KWH = 0.01;
+/** Heute: Punkte laufen gleichmäßig (Durchläufe je Sekunde). */
+const TODAY_RATE = 0.6;
 
 const NODE = {
   solar: { x: 200, y: 56 },
@@ -35,20 +41,59 @@ const NODE = {
 };
 const CONSUMER_Y = 264;
 
+type View = "live" | "today";
+
 interface Consumer {
+  /** Entität für die Details (Leistung oder Zähler) */
   entity?: string;
   name: string;
   icon: string;
-  w?: number;
+  /** Wert in der Einheit der Ansicht: W (live) oder kWh (heute) */
+  v?: number;
   /** Sonderknoten: Weitere oder Nicht erfasst */
   kind?: "other" | "unmeasured";
   title?: string;
+}
+
+/** Ein Verbraucher mit beiden Quellen, damit Live und Heute dieselbe Liste nutzen. */
+interface ConsumerSource {
+  name: string;
+  icon: string;
+  power?: string;
+  energy?: string;
+}
+
+/** Alles, was das Schaubild braucht, in einer Einheit (W oder kWh). */
+interface FlowView {
+  today: boolean;
+  solar?: number;
+  /** Netz: + Bezug, − Einspeisung (live); heute nur Bezug, Einspeisung extra */
+  grid?: number;
+  gridExport?: number;
+  /** Speicher: + Entladen, − Laden (live); heute Entladen/Laden extra */
+  battery?: number;
+  batteryIn?: number;
+  house: number;
+  solarToHouse: number;
+  solarToBattery: number;
+  solarToGrid: number;
+  gridToHouse: number;
+  gridToBattery: number;
+  batteryToHouse: number;
+  consumers: Consumer[];
+  idle: number;
+  fmt: (x?: number) => string;
+  width: (x: number) => number;
+  /** Durchläufe je Sekunde für die Punkte */
+  rate: (x: number) => number;
 }
 
 /** Wie schnell die Punkte laufen: viel Leistung = schnell. */
 const flowDur = (w: number) => Math.max(0.45, 2.6 - Math.log10(Math.max(w, 1)) * 0.55);
 const flowWidth = (w: number) => 2.5 + Math.min(3.5, w / 1200);
 const de = (v: number, d = 0) => v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
+/** Kurz für das Schaubild: eine Nachkommastelle unter 10 kWh, damit die Knoten auf dem Handy nicht zusammenstoßen. */
+const fmtKWhShort = (v?: number) => (v === undefined ? "–" : `${de(v, Math.abs(v) < 10 ? 1 : 0)} kWh`);
 
 @customElement(ENERGY_FLOW_CARD_TAG)
 export class JoyEnergyFlowCard extends LitElement {
@@ -56,6 +101,7 @@ export class JoyEnergyFlowCard extends LitElement {
   @state() private _config?: EnergyFlowCardConfig;
   @state() private _prefs: EnergySources | null = null;
   @state() private _today: Record<string, number> = {};
+  @state() private _view: View = "live";
 
   private _timer?: number;
   private _started = false;
@@ -63,6 +109,7 @@ export class JoyEnergyFlowCard extends LitElement {
   setConfig(config: EnergyFlowCardConfig): void {
     if (!config) throw new Error("Konfiguration fehlt");
     const changed = !!this._config;
+    if (!changed) this._view = config.view === "today" ? "today" : "live";
     this._config = config;
     if (changed && this._started) this._refresh();
   }
@@ -122,18 +169,26 @@ export class JoyEnergyFlowCard extends LitElement {
     }
   }
 
+  /** Tageswerte (kWh seit Mitternacht) für Kacheln und die Ansicht „Heute“. */
   private async _refresh(): Promise<void> {
-    if (!this.hass || !this._prefs || !this._c.show_stats) return;
+    if (!this.hass || !this._prefs) return;
     const p = this._prefs;
-    const ids = [p.gridImport, p.gridExport, ...p.solarEnergy].filter((x): x is string => !!x);
+    const ids = [
+      p.gridImport,
+      p.gridExport,
+      p.batteryIn,
+      p.batteryOut,
+      ...p.solarEnergy,
+      ...this._consumerSources().map((x) => x.energy),
+    ].filter((x): x is string => !!x);
     try {
-      this._today = await fetchToday(this.hass, ids);
+      this._today = await fetchToday(this.hass, [...new Set(ids)]);
     } catch (e) {
       console.warn("joy-energy-flow-card:", e);
     }
   }
 
-  // --- Werte ---------------------------------------------------------------------
+  // --- Quellen -------------------------------------------------------------------
 
   private _sources() {
     const p = this._prefs ?? { solarPower: [], solarEnergy: [], consumers: [] };
@@ -146,10 +201,6 @@ export class JoyEnergyFlowCard extends LitElement {
     };
   }
 
-  /**
-   * Verbraucher unten: die größten einzeln, dann „Weitere“ (Summe der übrigen gemessenen)
-   * und „Nicht erfasst“ (Hausverbrauch minus alles Gemessene).
-   */
   /** Ladestand automatisch: Sensor mit Geräteklasse battery (in %) am selben Gerät wie die Speicher-Leistung. */
   private _autoSoc(powerId?: string): string | undefined {
     const hass = this.hass!;
@@ -164,46 +215,65 @@ export class JoyEnergyFlowCard extends LitElement {
     )?.entity_id;
   }
 
-  private _consumers(house: number): Consumer[] {
+  /**
+   * Gemessene Verbraucher mit Leistung und Zähler: eigene Liste (Leistung; der Zähler kommt aus dem
+   * Energie-Dashboard, wenn dort dieselbe Leistung eingetragen ist), sonst alle aus dem Energie-Dashboard.
+   */
+  private _consumerSources(): ConsumerSource[] {
     const c = this._c;
     const hass = this.hass!;
-    // Gemessene Verbraucher: eigene Liste, sonst die aus dem Energie-Dashboard (mit Leistung)
-    const all: Consumer[] = c.consumers?.length
-      ? c.consumers.map((x) => {
-          const item: EntityItem = typeof x === "string" ? { entity: x } : x;
-          const name = item.name ?? hass.states[item.entity]?.attributes.friendly_name ?? item.entity;
-          return { entity: item.entity, name, icon: item.icon ?? consumerIcon(name), w: powerW(hass, item.entity) };
-        })
-      : (this._prefs?.consumers ?? [])
-          .filter((x) => x.power)
-          .map((x) => ({ entity: x.power!, name: x.name, icon: consumerIcon(x.name), w: powerW(hass, x.power) }));
-    all.sort((a, b) => (b.w ?? -1) - (a.w ?? -1));
+    const dash = this._prefs?.consumers ?? [];
+    if (c.consumers?.length) {
+      return c.consumers.map((x) => {
+        const item: EntityItem = typeof x === "string" ? { entity: x } : x;
+        const name = item.name ?? hass.states[item.entity]?.attributes.friendly_name ?? item.entity;
+        const match = dash.find((d) => d.power === item.entity || d.energy === item.entity);
+        return { name, icon: item.icon ?? consumerIcon(name), power: item.entity, energy: match?.energy };
+      });
+    }
+    return dash.map((d) => ({ name: d.name, icon: consumerIcon(d.name), power: d.power, energy: d.energy }));
+  }
+
+  /** Die größten einzeln, dann „Weitere“ (Summe der übrigen) und „Nicht erfasst“ (Haus minus Gemessenes). */
+  private _consumers(today: boolean, house: number, fmt: (x?: number) => string): Consumer[] {
+    const c = this._c;
+    const hass = this.hass!;
+    const all: Consumer[] = this._consumerSources()
+      .filter((x) => (today ? x.energy : x.power))
+      .map((x) => ({
+        name: x.name,
+        icon: x.icon,
+        entity: today ? x.energy : x.power,
+        v: today ? this._today[x.energy!] : powerW(hass, x.power),
+      }));
+    all.sort((a, b) => (b.v ?? -1) - (a.v ?? -1));
 
     const top = all.slice(0, Math.max(0, c.consumers_count));
     const rest = all.slice(top.length);
     const out = [...top];
     if (c.show_other && rest.length) {
-      const sum = rest.reduce((s, x) => s + Math.max(0, x.w ?? 0), 0);
       out.push({
         kind: "other",
         name: `Weitere (${rest.length})`,
         icon: "mdi:dots-horizontal-circle-outline",
-        w: sum,
-        title: rest.map((x) => `${x.name}: ${fmtW(x.w)}`).join("\n"),
+        v: rest.reduce((s, x) => s + Math.max(0, x.v ?? 0), 0),
+        title: rest.map((x) => `${x.name}: ${fmt(x.v)}`).join("\n"),
       });
     }
     if (c.show_unmeasured && all.length) {
-      const measured = all.reduce((s, x) => s + Math.max(0, x.w ?? 0), 0);
+      const measured = all.reduce((s, x) => s + Math.max(0, x.v ?? 0), 0);
       out.push({
         kind: "unmeasured",
         name: "Nicht erfasst",
         icon: "mdi:help-circle-outline",
-        w: Math.max(0, house - measured),
-        title: `Hausverbrauch ${fmtW(house)} minus gemessene Verbraucher ${fmtW(measured)}`,
+        v: Math.max(0, house - measured),
+        title: `Hausverbrauch ${fmt(house)} minus gemessene Verbraucher ${fmt(measured)}`,
       });
     }
     return out;
   }
+
+  // --- Werte jetzt ---------------------------------------------------------------
 
   private _values() {
     const hass = this.hass!;
@@ -222,7 +292,7 @@ export class JoyEnergyFlowCard extends LitElement {
     const b = battery ?? 0;
     const house = Math.max(0, g + pv + b);
 
-    // Aufteilung der Flüsse
+    // Aufteilung der Flüsse: PV deckt zuerst das Haus, dann lädt sie den Speicher, der Rest geht ins Netz
     const solarToHouse = Math.min(pv, house);
     let rest = pv - solarToHouse;
     const charging = Math.max(0, -b);
@@ -244,20 +314,91 @@ export class JoyEnergyFlowCard extends LitElement {
     };
   }
 
+  /** Schaubild-Daten für die gewählte Ansicht. */
+  private _flowView(v: ReturnType<JoyEnergyFlowCard["_values"]>): FlowView {
+    if (this._view === "live") {
+      return {
+        today: false,
+        solar: v.solar,
+        grid: v.grid,
+        battery: v.battery,
+        house: v.house,
+        solarToHouse: v.solarToHouse,
+        solarToBattery: v.solarToBattery,
+        solarToGrid: v.solarToGrid,
+        gridToHouse: v.gridToHouse,
+        gridToBattery: v.gridToBattery,
+        batteryToHouse: v.batteryToHouse,
+        consumers: this._consumers(false, v.house, fmtW),
+        idle: IDLE_W,
+        fmt: fmtW,
+        width: flowWidth,
+        rate: (w) => 1 / flowDur(w),
+      };
+    }
+
+    // Heute aus den Tageszählern. Die Aufteilung folgt derselben Regel wie live.
+    const p = this._prefs;
+    const t = this._today;
+    const sum = (ids: string[]) => {
+      const vals = ids.map((id) => t[id]).filter((x): x is number => x !== undefined);
+      return vals.length ? vals.reduce((a, b) => a + b, 0) : undefined;
+    };
+    const imp = p?.gridImport ? t[p.gridImport] : undefined;
+    const exp = p?.gridExport ? t[p.gridExport] : undefined;
+    const pv = sum(p?.solarEnergy ?? []);
+    const batOut = p?.batteryOut ? t[p.batteryOut] : undefined;
+    const batIn = p?.batteryIn ? t[p.batteryIn] : undefined;
+
+    const i = imp ?? 0;
+    const e = exp ?? 0;
+    const s = pv ?? 0;
+    const bo = batOut ?? 0;
+    const bi = batIn ?? 0;
+    const house = Math.max(0, i - e + s + bo - bi);
+    const solarToGrid = Math.min(e, s);
+    const solarToBattery = Math.max(0, Math.min(bi, s - solarToGrid));
+    const solarToHouse = Math.max(0, s - solarToGrid - solarToBattery);
+    const gridToBattery = Math.max(0, bi - solarToBattery);
+    const gridToHouse = Math.max(0, i - gridToBattery);
+
+    return {
+      today: true,
+      solar: pv,
+      grid: imp,
+      gridExport: exp,
+      battery: batOut,
+      batteryIn: batIn,
+      house,
+      solarToHouse,
+      solarToBattery,
+      solarToGrid,
+      gridToHouse,
+      gridToBattery,
+      batteryToHouse: bo,
+      consumers: this._consumers(true, house, fmtKWhShort),
+      idle: IDLE_KWH,
+      fmt: fmtKWhShort,
+      width: (kwh) => 2.5 + Math.min(3.5, kwh / 3),
+      rate: () => TODAY_RATE,
+    };
+  }
+
   // --- Anzeige -------------------------------------------------------------------
 
   protected render(): TemplateResult | typeof nothing {
     if (!this._config || !this.hass) return nothing;
     const c = this._c;
     const v = this._values();
-    const consumers = this._consumers(v.house);
+    const fv = this._flowView(v);
     const loading = this._prefs === null;
 
+    // Kopf zeigt immer den Moment
     let sub = loading ? "Lade Energie-Dashboard …" : "";
     if (!loading && v.grid !== undefined) {
       sub = v.grid > IDLE_W ? `Bezieht ${fmtW(v.grid)} aus dem Netz` : v.grid < -IDLE_W ? `Speist ${fmtW(v.grid)} ein` : "Netz ausgeglichen";
     } else if (!loading && !v.gridId) sub = "Keine Netz-Leistung gefunden";
-    const tone = (v.grid ?? 0) > IDLE_W ? "alert" : (v.grid ?? 0) < -IDLE_W ? "good" : (v.solar ?? 0) > IDLE_W ? "warm" : "";
+    const tone = (v.grid ?? 0) > IDLE_W ? "grid" : (v.grid ?? 0) < -IDLE_W ? "good" : (v.solar ?? 0) > IDLE_W ? "solar" : "";
 
     return html`
       <ha-card>
@@ -267,57 +408,79 @@ export class JoyEnergyFlowCard extends LitElement {
             <div class="name">${c.name}</div>
             <div class="sub">${sub}</div>
           </div>
+          <div class="view-toggle" role="group" aria-label="Ansicht des Schaubilds">
+            ${(["live", "today"] as View[]).map(
+              (view) => html`<button
+                class=${this._view === view ? "on" : ""}
+                aria-pressed=${this._view === view ? "true" : "false"}
+                title=${view === "live" ? "Leistung jetzt" : "Energie seit Mitternacht"}
+                @click=${() => this._setView(view)}
+              >
+                ${view === "live" ? "Live" : "Heute"}
+              </button>`,
+            )}
+          </div>
         </div>
-        <div class="flow">${this._renderFlow(v, consumers)}</div>
+        <div class="flow ${fv.today ? "is-today" : ""}">${this._renderFlow(v, fv)}</div>
         ${c.show_stats ? this._renderStats(v) : nothing}
       </ha-card>
     `;
   }
 
-  private _renderFlow(v: ReturnType<JoyEnergyFlowCard["_values"]>, consumers: Consumer[]): TemplateResult {
+  private _setView(view: View): void {
+    if (this._view === view) return;
+    this._view = view;
+    if (view === "today" && !Object.keys(this._today).length) this._refresh();
+  }
+
+  private _renderFlow(v: ReturnType<JoyEnergyFlowCard["_values"]>, fv: FlowView): TemplateResult {
     const lines: TemplateResult[] = [];
-    const line = (d: string, kind: string, w: number, reverse = false) => {
-      const on = w > IDLE_W;
-      lines.push(svg`<path class="pipe ${kind} ${on ? "on" : ""}" d=${d} style="stroke-width:${on ? flowWidth(w) : 2.5}px"></path>`);
+    const line = (d: string, kind: string, x: number, reverse = false) => {
+      const on = x > fv.idle;
+      lines.push(svg`<path class="pipe ${kind} ${on ? "on" : ""}" d=${d} style="stroke-width:${on ? fv.width(x) : 2.5}px"></path>`);
       // Punkte immer im DOM, Tempo als Rate (Durchläufe je Sekunde), negativ = rückwärts
-      const rate = on ? (reverse ? -1 : 1) / flowDur(w) : 0;
+      const rate = on ? (reverse ? -1 : 1) * fv.rate(x) : 0;
       lines.push(svg`<path class="dots ${kind} ${on ? "" : "off"}" d=${d} data-rate=${rate.toFixed(3)}></path>`);
     };
 
     if (v.hasSolar) {
-      line("M200,82 V120", "solar", v.solarToHouse);
-      line("M176,56 Q50,56 50,120", "export", v.solarToGrid);
+      line("M200,82 V120", "solar", fv.solarToHouse);
+      line("M176,56 Q50,56 50,120", "export", fv.solarToGrid);
       // PV lädt den Speicher direkt (spiegelbildlich zur Einspeisung)
-      if (v.hasBattery) line("M224,56 Q350,56 350,120", "solar", v.solarToBattery);
+      if (v.hasBattery) line("M224,56 Q350,56 350,120", "solar", fv.solarToBattery);
     }
     // Netz → Haus, inklusive dem Teil, der über das Haus in den Speicher geht
-    line("M76,146 H174", "grid", v.gridToHouse + v.gridToBattery);
+    line("M76,146 H174", "grid", fv.gridToHouse + fv.gridToBattery);
     if (v.hasBattery) {
       // Haus ↔ Speicher: Laden aus dem Netz (zum Speicher) oder Entladen (zum Haus)
-      const fromGrid = v.gridToBattery;
-      line("M226,146 H324", "battery", Math.max(fromGrid, v.batteryToHouse), v.batteryToHouse > fromGrid);
+      line("M226,146 H324", "battery", Math.max(fv.gridToBattery, fv.batteryToHouse), fv.batteryToHouse > fv.gridToBattery);
     }
 
-    // Verbraucher unten, gleichmäßig verteilt
+    // Verbraucher unten, Abstand 90 je Knoten, höchstens die ganze Breite (40 … 360)
+    const consumers = fv.consumers;
     const n = consumers.length;
-    // Abstand 90 je Verbraucher, höchstens die ganze Breite (40 … 360)
     const span = Math.min(320, (n - 1) * 90);
     const xs = consumers.map((_, i) => (n === 1 ? 200 : 200 - span / 2 + (i * span) / (n - 1)));
-    consumers.forEach((cons, i) => {
-      const x = xs[i];
-      line(`M200,172 C200,216 ${x},212 ${x},${CONSUMER_Y - 22}`, cons.kind ?? "consumer", cons.w ?? 0);
-    });
+    consumers.forEach((cons, i) => line(`M200,172 C200,216 ${xs[i]},212 ${xs[i]},${CONSUMER_Y - 22}`, cons.kind ?? "consumer", cons.v ?? 0));
 
     const pos = (x: number, y: number) => `left:${(x / W) * 100}%;top:${(y / H) * 100}%`;
-    const g = v.grid ?? 0;
 
-    return html`<div class="stage">
-      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>
-
-      ${v.hasSolar
-        ? this._node("solar", pos(NODE.solar.x, NODE.solar.y), "mdi:solar-power-variant", "PV", fmtW(v.solar), v.solarId, (v.solar ?? 0) > IDLE_W, "top")
-        : nothing}
-      ${this._node(
+    // Netz-Knoten: live je nach Richtung „Netz“ oder „Einspeisung“, heute Bezug mit Einspeisung darunter
+    let gridNode: TemplateResult;
+    if (fv.today) {
+      const p = this._prefs;
+      gridNode = this._node(
+        "grid wrap",
+        pos(NODE.grid.x, NODE.grid.y),
+        "mdi:transmission-tower",
+        fv.gridExport !== undefined ? `Bezug · Einsp. ${fmtKWhShort(fv.gridExport)}` : "Bezug",
+        fv.fmt(fv.grid),
+        p?.gridImport ?? v.gridId,
+        (fv.grid ?? 0) > fv.idle,
+      );
+    } else {
+      const g = v.grid ?? 0;
+      gridNode = this._node(
         g < -IDLE_W ? "export" : "grid",
         pos(NODE.grid.x, NODE.grid.y),
         g < -IDLE_W ? "mdi:transmission-tower-import" : "mdi:transmission-tower-export",
@@ -325,33 +488,79 @@ export class JoyEnergyFlowCard extends LitElement {
         v.grid === undefined ? "–" : fmtW(Math.abs(g)),
         v.gridId,
         Math.abs(g) > IDLE_W,
-      )}
-      ${this._houseNode(v, pos(NODE.house.x, NODE.house.y))}
-      ${v.hasBattery ? this._batteryNode(v, pos(NODE.battery.x, NODE.battery.y)) : nothing}
+      );
+    }
+
+    return html`<div class="stage">
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>
+
+      ${v.hasSolar
+        ? this._node(
+            "solar",
+            pos(NODE.solar.x, NODE.solar.y),
+            "mdi:solar-power-variant",
+            fv.today ? "PV heute" : "PV",
+            fv.fmt(fv.solar),
+            fv.today ? this._prefs?.solarEnergy[0] ?? v.solarId : v.solarId,
+            (fv.solar ?? 0) > fv.idle,
+            "top",
+          )
+        : nothing}
+      ${gridNode}
+      ${this._houseNode(fv, pos(NODE.house.x, NODE.house.y))}
+      ${v.hasBattery ? this._batteryNode(v, fv, pos(NODE.battery.x, NODE.battery.y)) : nothing}
       ${consumers.map((cons, i) =>
-        this._node(`${cons.kind ?? "consumer"} small`, pos(xs[i], CONSUMER_Y), cons.icon, cons.name, fmtW(cons.w), cons.entity, (cons.w ?? 0) > IDLE_W, "", cons.title),
+        this._node(`${cons.kind ?? "consumer"} small`, pos(xs[i], CONSUMER_Y), cons.icon, cons.name, fv.fmt(cons.v), cons.entity, (cons.v ?? 0) > fv.idle, "", cons.title),
       )}
     </div>`;
   }
 
   /**
-   * Speicher: Ladestand groß im Kreis, der Ring füllt sich im Uhrzeigersinn mit dem Ladestand
-   * (unter 20 % orange). Darunter Leistung und „lädt“/„entlädt“.
+   * Haus in der Mitte: Der Ring zeigt, woher der Strom kommt (PV gelb, Speicher lila, Netz rot),
+   * als Kreisdiagramm, im Uhrzeigersinn von oben.
    */
-  private _batteryNode(v: ReturnType<JoyEnergyFlowCard["_values"]>, style: string): TemplateResult {
+  private _houseNode(fv: FlowView, style: string): TemplateResult {
+    const parts = [
+      { name: "PV", x: fv.solarToHouse, color: "var(--_solar)" },
+      { name: "Speicher", x: fv.batteryToHouse, color: "var(--_battery)" },
+      { name: "Netz", x: fv.gridToHouse, color: "var(--_grid)" },
+    ].filter((p) => p.x > fv.idle);
+    const total = parts.reduce((s, p) => s + p.x, 0);
+    let ring = "";
+    let title = fv.today ? "Haus heute" : "Haus";
+    if (total > 0) {
+      let at = 0;
+      const stops = parts.map((p) => {
+        const from = at;
+        at += (p.x / total) * 100;
+        return `${p.color} ${from.toFixed(2)}% ${at.toFixed(2)}%`;
+      });
+      ring = `--ring: conic-gradient(${stops.join(", ")})`;
+      title = `${title} ${fv.fmt(fv.house)} – Herkunft: ${parts.map((p) => `${p.name} ${de((p.x / total) * 100)} %`).join(", ")}`;
+    }
+    return html`<button class="node house ${ring ? "mixed" : ""}" style="${style};${ring}" title=${title}>
+      <span class="circle"><ha-icon icon="mdi:home-lightning-bolt-outline"></ha-icon><span class="in-val">${fv.fmt(fv.house)}</span></span>
+    </button>`;
+  }
+
+  /**
+   * Speicher: Ladestand groß im Kreis, der Ring füllt sich im Uhrzeigersinn mit dem Ladestand
+   * (unter 20 % orange). Darunter live Leistung und „lädt“/„entlädt“, heute entladen und geladen.
+   */
+  private _batteryNode(v: ReturnType<JoyEnergyFlowCard["_values"]>, fv: FlowView, style: string): TemplateResult {
     const b = v.battery ?? 0;
-    const state = b > IDLE_W ? "entlädt" : b < -IDLE_W ? "lädt" : "Speicher";
+    const liveState = b > IDLE_W ? "entlädt" : b < -IDLE_W ? "lädt" : "Speicher";
     const soc = v.soc !== undefined ? Math.max(0, Math.min(100, v.soc)) : undefined;
-    const ring =
-      soc !== undefined
-        ? `--soc-c:${soc < 20 ? "var(--_alert)" : "var(--_battery)"};--soc:${soc.toFixed(1)}%`
-        : "";
+    const ring = soc !== undefined ? `--soc-c:${soc < 20 ? "var(--_alert)" : "var(--_battery)"};--soc:${soc.toFixed(1)}%` : "";
     const entity = v.socId ?? v.batteryId;
+    const value = fv.today ? fv.fmt(fv.battery) : v.battery === undefined ? "–" : fmtW(Math.abs(b));
+    const label = fv.today ? (fv.batteryIn !== undefined ? `entladen · geladen ${fmtKWhShort(fv.batteryIn)}` : "entladen") : liveState;
+    const active = fv.today ? (fv.battery ?? 0) > fv.idle || (fv.batteryIn ?? 0) > fv.idle : Math.abs(b) > IDLE_W;
     return html`<button
-      class="node battery ${Math.abs(b) > IDLE_W ? "active" : ""} ${soc !== undefined ? "has-soc" : ""}"
+      class="node battery wrap ${active ? "active" : ""} ${soc !== undefined ? "has-soc" : ""}"
       style="${style};${ring}"
       ?disabled=${!entity}
-      title=${soc !== undefined ? `Speicher ${de(soc)} %, ${state === "Speicher" ? "ruht" : state} ${fmtW(Math.abs(b))}` : "Speicher"}
+      title=${soc !== undefined ? `Speicher ${de(soc)} %` : "Speicher"}
       @click=${(e: Event) => entity && this._moreInfo(e, entity)}
     >
       <span class="circle">
@@ -359,10 +568,7 @@ export class JoyEnergyFlowCard extends LitElement {
           ? html`<span class="soc">${de(soc)}<small>%</small></span>`
           : html`<ha-icon .icon=${this._batteryIcon(undefined)}></ha-icon>`}
       </span>
-      <span class="caption">
-        <span class="val">${v.battery === undefined ? "–" : fmtW(Math.abs(b))}</span>
-        <span class="lbl">${state}</span>
-      </span>
+      <span class="caption"><span class="val">${value}</span><span class="lbl">${label}</span></span>
     </button>`;
   }
 
@@ -370,34 +576,6 @@ export class JoyEnergyFlowCard extends LitElement {
     if (soc === undefined) return "mdi:home-battery-outline";
     const step = Math.min(100, Math.max(0, Math.round(soc / 10) * 10));
     return step === 100 ? "mdi:battery" : step === 0 ? "mdi:battery-outline" : `mdi:battery-${step}`;
-  }
-
-  /**
-   * Haus in der Mitte: Der Ring zeigt, woher der Strom gerade kommt (PV gelb, Speicher lila, Netz orange),
-   * als Kreisdiagramm, im Uhrzeigersinn von oben.
-   */
-  private _houseNode(v: ReturnType<JoyEnergyFlowCard["_values"]>, style: string): TemplateResult {
-    const parts = [
-      { name: "PV", w: v.solarToHouse, color: "var(--_warm)" },
-      { name: "Speicher", w: v.batteryToHouse, color: "var(--_battery)" },
-      { name: "Netz", w: v.gridToHouse, color: "var(--_alert)" },
-    ].filter((p) => p.w > IDLE_W);
-    const total = parts.reduce((s, p) => s + p.w, 0);
-    let ring = "";
-    let title = "Haus";
-    if (total > 0) {
-      let at = 0;
-      const stops = parts.map((p) => {
-        const from = at;
-        at += (p.w / total) * 100;
-        return `${p.color} ${from.toFixed(2)}% ${at.toFixed(2)}%`;
-      });
-      ring = `--ring: conic-gradient(${stops.join(", ")})`;
-      title = `Haus ${fmtW(v.house)} – Herkunft: ${parts.map((p) => `${p.name} ${de((p.w / total) * 100)} %`).join(", ")}`;
-    }
-    return html`<button class="node house ${ring ? "mixed" : ""}" style="${style};${ring}" title=${title}>
-      <span class="circle"><ha-icon icon="mdi:home-lightning-bolt-outline"></ha-icon><span class="in-val">${fmtW(v.house)}</span></span>
-    </button>`;
   }
 
   private _node(kind: string, style: string, icon: string, label: string, value: string, entity: string | undefined, active: boolean, layout = "", title = label): TemplateResult {
@@ -433,7 +611,7 @@ export class JoyEnergyFlowCard extends LitElement {
       stats.push({ label: "Autarkie", value: pct(v.autarky), today: pct(autarkyToday), tone: "good" });
     }
     if (v.hasSolar && (v.selfUse !== undefined || selfUseToday !== undefined)) {
-      stats.push({ label: "PV Eigenverbrauch", value: pct(v.selfUse), today: pct(selfUseToday), tone: "warm" });
+      stats.push({ label: "PV Eigenverbrauch", value: pct(v.selfUse), today: pct(selfUseToday), tone: "solar" });
     }
     if (p?.gridImport) stats.push({ label: "Bezug heute", value: fmtKWh(imp), entity: p.gridImport });
     if (p?.gridExport) stats.push({ label: "Einspeisung heute", value: fmtKWh(exp), entity: p.gridExport });
@@ -463,6 +641,55 @@ export class JoyEnergyFlowCard extends LitElement {
     joyBaseStyles,
     flowStyles,
     css`
+      /* Eigene Farben: PV klar gelb, Netzbezug rot – im Haus-Ring gut zu unterscheiden */
+      ha-card {
+        --_solar: var(--joy-solar, #ffd54f);
+        --_grid: var(--joy-grid, #f06a7a);
+      }
+      .solar {
+        --_c: var(--_solar);
+      }
+      .grid {
+        --_c: var(--_grid);
+      }
+      .head-icon.grid {
+        color: var(--_grid);
+        background: color-mix(in srgb, var(--_grid) 16%, transparent);
+      }
+      .head-icon.solar {
+        color: var(--_solar);
+        background: color-mix(in srgb, var(--_solar) 16%, transparent);
+      }
+      .stat.solar {
+        --_tone: var(--_solar);
+      }
+
+      /* Umschalter Live / Heute oben rechts */
+      .view-toggle {
+        flex: none;
+        display: inline-flex;
+        padding: 3px;
+        gap: 2px;
+        border-radius: 999px;
+        background: var(--_chip);
+      }
+      .view-toggle button {
+        height: 28px;
+        padding: 0 12px;
+        border-radius: 999px;
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--_text-2);
+        transition: background-color 0.2s, color 0.2s;
+      }
+      .view-toggle button:hover {
+        color: var(--_text);
+      }
+      .view-toggle button.on {
+        background: rgba(255, 255, 255, 0.12);
+        color: var(--_text);
+      }
+
       .stage {
         --_ratio: ${W} / ${H};
       }
@@ -471,8 +698,19 @@ export class JoyEnergyFlowCard extends LitElement {
         flex-direction: column-reverse;
         transform: translate(-50%, calc(-100% + var(--s) / 2));
       }
-      /* Kacheln mit Wert jetzt und heute im selben Feld */
-      /* Immer untereinander, egal wie breit die Kachel ist */
+      /* Verbraucher: bei 5 Knoten (Abstand 80 von 400) nie breiter als ihr Platz */
+      .node.small {
+        width: min(84px, 19.5cqw);
+      }
+      /* Knoten mit längerer Beschriftung (Speicher, Netz heute) dürfen umbrechen */
+      .node.wrap {
+        width: min(116px, 30cqw);
+      }
+      .node.wrap .lbl {
+        white-space: normal;
+        text-align: center;
+      }
+      /* Kacheln mit Wert jetzt und heute im selben Feld, immer untereinander */
       .stat-pair {
         display: flex;
         flex-direction: column;
@@ -517,10 +755,10 @@ export class JoyEnergyFlowCard extends LitElement {
       }
       /* Farbe der Knoten (spezifischer als .node, sonst gewinnt dessen Grau) */
       .node.solar {
-        --_c: var(--_warm);
+        --_c: var(--_solar);
       }
       .node.grid {
-        --_c: var(--_alert);
+        --_c: var(--_grid);
       }
       .node.export {
         --_c: var(--_good);

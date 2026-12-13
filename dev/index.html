@@ -185,6 +185,7 @@
     energy_sources: [
       { type: "grid", stat_energy_from: "sensor.netz_bezug", stat_energy_to: "sensor.netz_einspeisung", stat_rate: "sensor.netz_leistung", entity_energy_price: "input_number.preis_strom" },
       { type: "solar", stat_energy_from: "sensor.pv_energie", stat_rate: "sensor.pv_leistung" },
+      { type: "battery", stat_energy_from: "sensor.speicher_entladen", stat_energy_to: "sensor.speicher_geladen", stat_rate: "sensor.speicher_leistung" },
       { type: "water", stat_energy_from: "sensor.wasserzaehler", entity_energy_price: "input_number.preis_wasser" },
     ],
     device_consumption: [
@@ -196,7 +197,7 @@
       { stat_consumption: "sensor.buero_energie", stat_rate: "sensor.buero_leistung", name: "Schreibtisch" },
     ],
   };
-  const TODAY = { "sensor.netz_bezug": 4.23, "sensor.netz_einspeisung": 1.12, "sensor.pv_energie": 3.05, "sensor.wp_energie": 2.6, "sensor.wallbox_energie": 0, "sensor.waschmaschine_energie": 0.9, "sensor.tv_energie": 0.4, "sensor.teich_energie": 0.5, "sensor.buero_energie": 0.3 };
+  const TODAY = { "sensor.speicher_entladen": 1.4, "sensor.speicher_geladen": 2.1, "sensor.netz_bezug": 4.23, "sensor.netz_einspeisung": 1.12, "sensor.pv_energie": 3.05, "sensor.wp_energie": 2.6, "sensor.wallbox_energie": 0, "sensor.waschmaschine_energie": 0.9, "sensor.tv_energie": 0.4, "sensor.teich_energie": 0.5, "sensor.buero_energie": 0.3 };
   const wsLog = [];
   async function callWS(msg) {
     wsLog.push(msg.type + (msg.period ? ":" + msg.period : ""));

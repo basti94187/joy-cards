@@ -21,6 +21,9 @@ export interface EnergySources {
   solarPower: string[];
   /** Speicher-Leistung (positiv = Entladen), falls im Energie-Dashboard */
   batteryPower?: string;
+  /** Speicher-Zähler: entladen (aus dem Speicher) und geladen (in den Speicher) */
+  batteryOut?: string;
+  batteryIn?: string;
   solarEnergy: string[];
   consumers: Consumer[];
 }
@@ -42,6 +45,8 @@ export function parsePrefs(prefs: any, hass: HomeAssistant): EnergySources {
     }
     if (src.type === "battery") {
       out.batteryPower ??= src.stat_rate ?? first<any>(src.power)?.stat_rate ?? undefined;
+      out.batteryOut ??= src.stat_energy_from ?? undefined;
+      out.batteryIn ??= src.stat_energy_to ?? undefined;
     }
     if (src.type === "solar") {
       if (src.stat_energy_from) out.solarEnergy.push(src.stat_energy_from);

@@ -212,7 +212,9 @@ Heizen oder Warmwasser erkennt die Karte am Text der Betriebsart (`state`, z. B.
 
 ### `custom:joy-energy-flow-card`
 
-Energiefluss als **Schaubild** im Stil der Wärmepumpen-Schema-Karte: PV oben, Netz links, Haus in der Mitte, Speicher rechts (optional, mit direkter Leitung PV → Speicher), unten die größten Verbraucher, „Weitere“ (Summe der übrigen) und „Nicht erfasst“ (Haus minus alles Gemessene). Leitungen mit Strom leuchten in ihrer Farbe (PV gelb, Bezug orange, Einspeisung grün, Speicher lila, Verbraucher blau) und zeigen mit laufenden Punkten die Richtung. Je mehr Leistung, desto schneller und dicker. Aktive Quellen bekommen einen farbigen Ring; der Ring des Hauses zeigt als Kreisdiagramm, woher der Strom gerade kommt. Darunter Kacheln: Autarkie und PV-Eigenverbrauch (jeweils jetzt und heute), Bezug, Einspeisung und PV heute.
+Energiefluss als **Schaubild** im Stil der Wärmepumpen-Schema-Karte: PV oben, Netz links, Haus in der Mitte, Speicher rechts (optional, mit direkter Leitung PV → Speicher), unten die größten Verbraucher, „Weitere“ (Summe der übrigen) und „Nicht erfasst“ (Haus minus alles Gemessene). Leitungen mit Strom leuchten in ihrer Farbe (PV gelb, Bezug rot, Einspeisung grün, Speicher lila, Verbraucher blau) und zeigen mit laufenden Punkten die Richtung. Je mehr Leistung, desto schneller und dicker. Aktive Quellen bekommen einen farbigen Ring; der Ring des Hauses zeigt als Kreisdiagramm, woher der Strom gerade kommt. Darunter Kacheln: Autarkie und PV-Eigenverbrauch (jeweils jetzt und heute), Bezug, Einspeisung und PV heute.
+
+Oben rechts schaltet **Live / Heute** das Schaubild zwischen Leistung jetzt und Energie seit Mitternacht (kWh) um; die Kacheln bleiben gleich. In „Heute“ kommen die Werte aus den Tageszählern im Energie-Dashboard (Netz, PV, Speicher, Einzelverbraucher). Farben lassen sich mit `--joy-solar` und `--joy-grid` im Theme anpassen.
 
 Ohne Einstellungen kommt alles aus dem **Energie-Dashboard**:
 
@@ -231,6 +233,7 @@ type: custom:joy-energy-flow-card
 | `show_other` | Knoten „Weitere“ mit der Summe der übrigen (Standard an) |
 | `show_unmeasured` | Knoten „Nicht erfasst“: Hausverbrauch minus alle gemessenen Verbraucher (Standard an) |
 | `show_stats` | Kacheln unter dem Schaubild (Standard an) |
+| `view` | Ansicht beim Laden: `live` (Standard) oder `today` |
 
 ### `custom:joy-water-card`
 

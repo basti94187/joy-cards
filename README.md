@@ -265,6 +265,25 @@ consumers:
 | `show_chart` / `chart_days` | Balken je Tag an/aus, Anzahl Tage (7–31) |
 | `show_stats` | Kacheln an/aus |
 
+### `custom:joy-nav-card`
+
+Navigationsleiste für den **Footer**: nur Symbole, die aktive Ansicht ist hervorgehoben. Nicht aufklappbar. Ohne Einstellungen übernimmt sie automatisch die Ansichten des aktuellen Dashboards mit ihrem Symbol (Unterseiten und ausgeblendete Ansichten nicht).
+
+```yaml
+type: custom:joy-nav-card
+layout: stretch        # compact (Pille in der Mitte, Standard) | stretch (ganze Breite)
+size: medium           # small | medium | large
+items:
+  - icon: mdi:home-outline
+    path: /dashboard-home/start
+    name: Start
+  - icon: mdi:water-outline
+    path: /dashboard-home/wasser
+    badge: binary_sensor.leck_hwr   # kleiner Punkt, solange aktiv
+```
+
+Aktiv ist das Ziel, dessen Pfad zur aktuellen Seite passt (auch Unterseiten darunter). Im Editor holt „Ansichten übernehmen“ die Ansichten des Dashboards als Liste, die sich dann sortieren und ändern lässt.
+
 ### `custom:joy-card` (Baukasten, Test)
 
 Allgemeine Karte zum Aufklappen, die du aus Bausteinen zusammenstellst.

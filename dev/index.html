@@ -202,6 +202,17 @@
   async function callWS(msg) {
     wsLog.push(msg.type + (msg.period ? ":" + msg.period : ""));
     if (msg.type === "energy/get_prefs") return PREFS;
+    if (msg.type === "lovelace/config") {
+      // Ansichten wie in einem echten Dashboard; „dev“ ist hier der Dashboard-Teil des Pfads
+      return { views: [
+        { title: "Start", path: "index.html", icon: "mdi:home-outline" },
+        { title: "Energie", path: "energie", icon: "mdi:lightning-bolt-outline" },
+        { title: "Klima", path: "klima", icon: "mdi:thermometer" },
+        { title: "Kameras", path: "kameras", icon: "mdi:cctv" },
+        { title: "Ohne Symbol", path: "rest" },
+        { title: "Unterseite", path: "detail", icon: "mdi:information-outline", subview: true },
+      ] };
+    }
     if (msg.type === "recorder/statistics_during_period" && msg.period === "day" && msg.statistic_ids.includes("sensor.wasserzaehler")) {
       // Wasser: Liter je Tag, am Wochenende mehr, heute bisher wenig
       const start = new Date(msg.start_time);
@@ -270,7 +281,7 @@
         else states[id] = { ...s, state: next(s) };
       }
       current = { ...current, states };
-      [...cards, ...energyCards, ...hpCards, ...joyCards, ...flowCards, ...waterCards].forEach((c) => (c.hass = current));
+      [...cards, ...energyCards, ...hpCards, ...joyCards, ...flowCards, ...waterCards, ...navCards].forEach((c) => (c.hass = current));
     },
   };
   let current = hass;
@@ -404,6 +415,26 @@
     return el;
   }).reverse();
   window.waterCards = waterCards;
+  // Navigation: automatisch (Demo-Dashboard „demo“) und eigene Ziele mit Punkt
+  const navConfigs = [
+    {},
+    { layout: "stretch", size: "small", items: [
+      { icon: "mdi:home-outline", path: "/dev/index.html", name: "Start" },
+      { icon: "mdi:lightning-bolt-outline", path: "/dev/energie", name: "Energie" },
+      { icon: "mdi:water-outline", path: "/dev/wasser", name: "Wasser", badge: "binary_sensor.leck_hwr" },
+      { icon: "mdi:sofa-outline", path: "/dev/raeume", name: "Räume", badge: "switch.garten_bewaesserung" },
+      { icon: "mdi:cog-outline", path: "/config", name: "Einstellungen" },
+    ] },
+  ];
+  const navCards = navConfigs.map((c) => {
+    const el = document.createElement("joy-nav-card");
+    el.setConfig({ type: "custom:joy-nav-card", ...c });
+    el.hass = hass;
+    el.style.gridColumn = "1 / -1";
+    document.getElementById("grid").prepend(el);
+    return el;
+  }).reverse();
+  window.navCards = navCards;
   // Schema-Karte mit derselben Konfiguration wie die volle Wärmepumpenkarte
   const schema = document.createElement("joy-heat-pump-schema-card");
   schema.setConfig({ type: "custom:joy-heat-pump-schema-card", ...hpConfigs[0], ...hpConfigs[1], name: "Wärmepumpe (Schema)" });

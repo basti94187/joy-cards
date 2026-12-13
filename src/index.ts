@@ -5,6 +5,7 @@ import { HEAT_PUMP_SCHEMA_CARD_TAG } from "./cards/heat-pump-card/heat-pump-sche
 import { JOY_CARD_TAG } from "./cards/joy-card/joy-card";
 import { ENERGY_FLOW_CARD_TAG } from "./cards/energy-flow-card/energy-flow-card";
 import { WATER_CARD_TAG } from "./cards/water-card/water-card";
+import { NAV_CARD_TAG } from "./cards/nav-card/nav-card";
 
 declare const __VERSION__: string;
 
@@ -49,6 +50,12 @@ window.customCards.push({
   type: WATER_CARD_TAG,
   name: "Joy Water Card",
   description: "Wasser als Schaubild: Zähler, Hauptventil, Haus mit Durchfluss, Warmwasser und Verbraucher, dazu Verbrauch je Tag, Woche, Monat und Kosten. Leckage-Warnung.",
+  preview: true,
+});
+window.customCards.push({
+  type: NAV_CARD_TAG,
+  name: "Joy Nav Card",
+  description: "Navigationsleiste für den Footer: Symbole zum Wechseln der Ansichten, die aktive ist hervorgehoben. Ohne Einstellung automatisch aus den Ansichten des Dashboards.",
   preview: true,
 });
 

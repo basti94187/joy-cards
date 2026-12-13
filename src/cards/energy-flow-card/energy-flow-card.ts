@@ -472,11 +472,12 @@ export class JoyEnergyFlowCard extends LitElement {
         transform: translate(-50%, calc(-100% + var(--s) / 2));
       }
       /* Kacheln mit Wert jetzt und heute im selben Feld */
+      /* Immer untereinander, egal wie breit die Kachel ist */
       .stat-pair {
         display: flex;
-        align-items: baseline;
-        flex-wrap: wrap;
-        column-gap: 10px;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 1px;
       }
       .stat-value small,
       .stat-today small {

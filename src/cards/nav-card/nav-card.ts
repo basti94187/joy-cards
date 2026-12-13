@@ -40,6 +40,9 @@ export class JoyNavCard extends LitElement {
   /** Ansichten des Dashboards (Automatik); null = noch nicht geladen */
   @state() private _views: NavItem[] | null = null;
   private _viewsFor?: string;
+  /** Wischen erkennen: Startpunkt und Scroll-Stand beim Aufsetzen des Fingers */
+  private _down?: { x: number; y: number; scroll: number };
+  private _swiped = false;
 
   setConfig(config: NavCardConfig): void {
     if (!config) throw new Error("Konfiguration fehlt");
@@ -154,7 +157,12 @@ export class JoyNavCard extends LitElement {
     }
     const active = this._activeIndex(items);
     return html`<ha-card class="nav ${c.layout} ${c.size}">
-      <nav aria-label="Navigation">
+      <nav
+        aria-label="Navigation"
+        @pointerdown=${this._pointerDown}
+        @pointermove=${this._pointerMove}
+        @scroll=${this._onScroll}
+      >
         ${items.map((item, i) => {
           const on = i === active;
           const badge = item.badge && badgeOn(this.hass!.states[item.badge]?.state);
@@ -163,7 +171,7 @@ export class JoyNavCard extends LitElement {
             title=${item.name ?? item.path}
             aria-label=${item.name ?? item.path}
             aria-current=${on ? "page" : "false"}
-            @click=${() => this._go(item)}
+            @click=${(e: Event) => this._click(e, item)}
           >
             <ha-icon .icon=${item.icon || DEFAULT_VIEW_ICON}></ha-icon>
             ${badge ? html`<span class="badge"></span>` : nothing}
@@ -171,6 +179,38 @@ export class JoyNavCard extends LitElement {
         })}
       </nav>
     </ha-card>`;
+  }
+
+  // --- Wischen ist kein Tippen ---------------------------------------------------
+  // Auf dem Handy lässt sich die Leiste seitlich schieben. Der Browser meldet danach manchmal trotzdem einen
+  // Klick auf das Symbol, auf dem der Finger lag. Hat sich der Finger mehr als ein paar Pixel bewegt oder
+  // die Leiste gescrollt, wird der Klick verworfen.
+
+  private _pointerDown(e: PointerEvent): void {
+    const nav = e.currentTarget as HTMLElement;
+    this._down = { x: e.clientX, y: e.clientY, scroll: nav.scrollLeft };
+    this._swiped = false;
+  }
+
+  private _pointerMove(e: PointerEvent): void {
+    if (!this._down) return;
+    if (Math.abs(e.clientX - this._down.x) > 8 || Math.abs(e.clientY - this._down.y) > 8) this._swiped = true;
+  }
+
+  private _onScroll(e: Event): void {
+    if (this._down && Math.abs((e.currentTarget as HTMLElement).scrollLeft - this._down.scroll) > 2) this._swiped = true;
+  }
+
+  private _click(e: Event, item: NavItem): void {
+    const swiped = this._swiped;
+    this._down = undefined;
+    this._swiped = false;
+    if (swiped) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    this._go(item);
   }
 
   private _go(item: NavItem): void {
@@ -201,6 +241,9 @@ export class JoyNavCard extends LitElement {
         gap: 4px;
         overflow-x: auto;
         scrollbar-width: none;
+        /* nur seitlich schieben; senkrecht scrollt weiter die Seite */
+        touch-action: pan-x pan-y;
+        overscroll-behavior-x: contain;
       }
       .stretch nav {
         justify-content: space-between;

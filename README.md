@@ -212,7 +212,7 @@ Heizen oder Warmwasser erkennt die Karte am Text der Betriebsart (`state`, z. B.
 
 ### `custom:joy-energy-flow-card`
 
-Energiefluss als **Schaubild** im Stil der Wärmepumpen-Schema-Karte: PV oben, Netz links, Haus in der Mitte, Speicher rechts (optional), die größten Verbraucher unten. Leitungen mit Strom leuchten in ihrer Farbe (PV gelb, Bezug orange, Einspeisung grün, Speicher lila, Verbraucher blau) und zeigen mit laufenden Punkten die Richtung. Je mehr Leistung, desto schneller und dicker. Darunter Kacheln: Autarkie und Eigenverbrauch jetzt, Bezug, Einspeisung und PV heute.
+Energiefluss als **Schaubild** im Stil der Wärmepumpen-Schema-Karte: PV oben, Netz links, Haus in der Mitte, Speicher rechts (optional, mit direkter Leitung PV → Speicher), unten die größten Verbraucher, „Weitere“ (Summe der übrigen) und „Nicht erfasst“ (Haus minus alles Gemessene). Leitungen mit Strom leuchten in ihrer Farbe (PV gelb, Bezug orange, Einspeisung grün, Speicher lila, Verbraucher blau) und zeigen mit laufenden Punkten die Richtung. Je mehr Leistung, desto schneller und dicker. Aktive Quellen bekommen einen farbigen Ring; der Ring des Hauses zeigt als Kreisdiagramm, woher der Strom gerade kommt. Darunter Kacheln: Autarkie und Eigenverbrauch jetzt, Bezug, Einspeisung und PV heute.
 
 Ohne Einstellungen kommt alles aus dem **Energie-Dashboard**:
 
@@ -226,8 +226,10 @@ type: custom:joy-energy-flow-card
 | `grid_power`, `solar_power`, `battery_power` | eigene Leistungs-Entitäten statt der aus dem Energie-Dashboard |
 | `grid_invert`, `battery_invert` | Vorzeichen umdrehen (Standard: Netz positiv = Bezug, Speicher positiv = Entladen) |
 | `battery_soc` | Ladestand des Speichers in % |
-| `consumers` | feste Verbraucher (Leistung), auch mit `name` und `icon`; leer = automatisch |
-| `consumers_count` | wie viele Verbraucher automatisch (Standard 4, die gerade am meisten ziehen) |
+| `consumers` | feste Verbraucher (Leistung), auch mit `name` und `icon`; leer = alle aus dem Energie-Dashboard |
+| `consumers_count` | wie viele davon einzeln (Standard 3, die gerade am meisten ziehen) |
+| `show_other` | Knoten „Weitere“ mit der Summe der übrigen (Standard an) |
+| `show_unmeasured` | Knoten „Nicht erfasst“: Hausverbrauch minus alle gemessenen Verbraucher (Standard an) |
 | `show_stats` | Kacheln unter dem Schaubild (Standard an) |
 
 ### `custom:joy-water-card`

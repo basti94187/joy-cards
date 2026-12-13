@@ -17,7 +17,9 @@ const LABELS: Record<string, string> = {
   battery_soc: "Speicher: Ladestand",
   battery_invert: "Speicher-Vorzeichen umdrehen (positiv = Laden)",
   consumers: "Verbraucher (Leistung)",
-  consumers_count: "Anzahl automatisch gewählter Verbraucher",
+  consumers_count: "Einzeln gezeigte Verbraucher (die größten)",
+  show_other: "Knoten „Weitere“ (Summe der übrigen)",
+  show_unmeasured: "Knoten „Nicht erfasst“ (Haus minus gemessene)",
   show_stats: "Kacheln: Autarkie, Eigenverbrauch, Tageswerte",
 };
 
@@ -25,10 +27,10 @@ const HELPERS: Record<string, string> = {
   grid_power: "Leer = aus dem Energie-Dashboard. Positiv = Bezug, negativ = Einspeisung.",
   solar_power: "Leer = aus dem Energie-Dashboard.",
   battery_power: "Leer = aus dem Energie-Dashboard. Positiv = Entladen.",
-  consumers: "Leer = die Verbraucher aus dem Energie-Dashboard, die gerade am meisten ziehen.",
+  consumers: "Leer = alle Verbraucher aus dem Energie-Dashboard. Die größten erscheinen einzeln, der Rest unter „Weitere“.",
 };
 
-const KEYS = ["name", "icon", "grid_power", "grid_invert", "solar_power", "battery_power", "battery_soc", "battery_invert", "consumers_count", "show_stats"] as const;
+const KEYS = ["name", "icon", "grid_power", "grid_invert", "solar_power", "battery_power", "battery_soc", "battery_invert", "consumers_count", "show_other", "show_unmeasured", "show_stats"] as const;
 
 const ids = (list: EnergyFlowCardConfig["consumers"]) => (list ?? []).map((x) => (typeof x === "string" ? x : x.entity));
 
@@ -57,8 +59,7 @@ export function fromForm(data: FormData, original: EnergyFlowCardConfig): Energy
 
 const POWER = { entity: { filter: { domain: "sensor", device_class: "power" } } };
 
-export function buildSchema(data: FormData): unknown[] {
-  const auto = !(data.consumers as string[] | undefined)?.length;
+export function buildSchema(_data: FormData): unknown[] {
   return [
     {
       type: "grid",
@@ -91,7 +92,9 @@ export function buildSchema(data: FormData): unknown[] {
       expanded: true,
       schema: [
         { name: "consumers", selector: { entity: { multiple: true, filter: { domain: "sensor", device_class: "power" } } } },
-        ...(auto ? [{ name: "consumers_count", selector: { number: { min: 0, max: 6, mode: "slider" } } }] : []),
+        { name: "consumers_count", selector: { number: { min: 0, max: 6, mode: "slider" } } },
+        { name: "show_other", selector: { boolean: {} } },
+        { name: "show_unmeasured", selector: { boolean: {} } },
       ],
     },
     { name: "show_stats", selector: { boolean: {} } },

@@ -23,7 +23,12 @@ export interface EnergyFlowCardConfig {
 
   /** Verbraucher unten: Leistungs-Entitäten (auch mit name/icon). Leer = die größten aus dem Energie-Dashboard */
   consumers?: Array<string | EntityItem>;
+  /** Wie viele Verbraucher einzeln (die größten); der Rest wird zu „Weitere“ */
   consumers_count?: number;
+  /** Knoten „Weitere Verbraucher“ (Summe der übrigen gemessenen) */
+  show_other?: boolean;
+  /** Knoten „Nicht erfasst“ (Hausverbrauch minus alle gemessenen Verbraucher) */
+  show_unmeasured?: boolean;
 
   /** Kacheln unter dem Schaubild: Autarkie, Eigenverbrauch, Tageswerte */
   show_stats?: boolean;
@@ -32,7 +37,9 @@ export interface EnergyFlowCardConfig {
 export const FLOW_DEFAULTS = {
   name: "Energiefluss",
   icon: "mdi:transmission-tower",
-  consumers_count: 4,
+  consumers_count: 3,
+  show_other: true,
+  show_unmeasured: true,
   show_stats: true,
 };
 

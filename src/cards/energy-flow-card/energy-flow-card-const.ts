@@ -23,6 +23,8 @@ export interface EnergyFlowCardConfig {
 
   /** Verbraucher unten: Leistungs-Entitäten (auch mit name/icon). Leer = die größten aus dem Energie-Dashboard */
   consumers?: Array<string | EntityItem>;
+  /** Verbraucher ausschalten (Zähler- oder Leistungs-Entität). Sie werden ganz ignoriert, auch bei „Weitere“ */
+  exclude_consumers?: string[];
   /** Wie viele Verbraucher einzeln (die größten); der Rest wird zu „Weitere“ */
   consumers_count?: number;
   /** Knoten „Weitere Verbraucher“ (Summe der übrigen gemessenen) */

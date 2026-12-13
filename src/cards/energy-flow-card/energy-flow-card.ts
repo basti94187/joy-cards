@@ -222,7 +222,9 @@ export class JoyEnergyFlowCard extends LitElement {
   private _consumerSources(): ConsumerSource[] {
     const c = this._c;
     const hass = this.hass!;
-    const dash = this._prefs?.consumers ?? [];
+    // Ausgeschaltete Verbraucher ganz weglassen (über Zähler oder Leistung)
+    const exclude = new Set(c.exclude_consumers ?? []);
+    const dash = (this._prefs?.consumers ?? []).filter((d) => !exclude.has(d.energy) && !(d.power && exclude.has(d.power)));
     if (c.consumers?.length) {
       return c.consumers.map((x) => {
         const item: EntityItem = typeof x === "string" ? { entity: x } : x;

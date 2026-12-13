@@ -3,6 +3,8 @@
 import { ensureHaForm } from "../../shared/ha-form";
 import type { EntityItem } from "../../shared/resolve";
 import { fireEvent, type HomeAssistant } from "../../shared/types";
+import type { Consumer } from "../energy-card/energy-data";
+import { loadDashboardConsumers, toggleLabel, toggleSchema, togglesFromForm, togglesToForm } from "../energy-card/consumer-toggles";
 import { ENERGY_FLOW_CARD_EDITOR_TAG, FLOW_DEFAULTS, type EnergyFlowCardConfig } from "./energy-flow-card-const";
 
 type FormData = Record<string, unknown>;
@@ -36,14 +38,15 @@ const KEYS = ["name", "icon", "grid_power", "grid_invert", "solar_power", "batte
 
 const ids = (list: EnergyFlowCardConfig["consumers"]) => (list ?? []).map((x) => (typeof x === "string" ? x : x.entity));
 
-export function toForm(config: EnergyFlowCardConfig): FormData {
+export function toForm(config: EnergyFlowCardConfig, dash: Consumer[] = []): FormData {
   const data: FormData = { ...FLOW_DEFAULTS, name: undefined, icon: undefined, grid_invert: false, battery_invert: false, view: "live" };
   for (const k of KEYS) if (config[k] !== undefined) data[k] = config[k];
   data.consumers = ids(config.consumers);
+  togglesToForm(dash, config.exclude_consumers, data);
   return data;
 }
 
-export function fromForm(data: FormData, original: EnergyFlowCardConfig): EnergyFlowCardConfig {
+export function fromForm(data: FormData, original: EnergyFlowCardConfig, dash: Consumer[] = []): EnergyFlowCardConfig {
   const config: Record<string, unknown> = { ...original };
   const defaults: Record<string, unknown> = { ...FLOW_DEFAULTS, grid_invert: false, battery_invert: false, view: "live" };
   for (const k of KEYS) {
@@ -56,12 +59,16 @@ export function fromForm(data: FormData, original: EnergyFlowCardConfig): Energy
   const list = ((data.consumers as string[]) ?? []).map((id) => old.get(id) ?? id);
   if (list.length) config.consumers = list;
   else delete config.consumers;
+  // Schalter je Verbraucher → exclude_consumers (nur Ausgeschaltete)
+  const exclude = togglesFromForm(dash, data, original.exclude_consumers);
+  if (exclude.length) config.exclude_consumers = exclude;
+  else delete config.exclude_consumers;
   return config as unknown as EnergyFlowCardConfig;
 }
 
 const POWER = { entity: { filter: { domain: "sensor", device_class: "power" } } };
 
-export function buildSchema(_data: FormData): unknown[] {
+export function buildSchema(_data: FormData, dash: Consumer[] | null = null): unknown[] {
   return [
     {
       type: "grid",
@@ -99,6 +106,7 @@ export function buildSchema(_data: FormData): unknown[] {
         { name: "show_unmeasured", selector: { boolean: {} } },
       ],
     },
+    ...toggleSchema(dash),
     { name: "show_stats", selector: { boolean: {} } },
     {
       name: "view",
@@ -114,6 +122,8 @@ export class JoyEnergyFlowCardEditor extends HTMLElement {
   private _config?: EnergyFlowCardConfig;
   private _hass?: HomeAssistant;
   private _form?: HTMLElement & Record<string, any>;
+  /** Verbraucher aus dem Energie-Dashboard für die Schalter; null = noch nicht geladen */
+  private _dash: Consumer[] | null = null;
 
   set hass(hass: HomeAssistant) {
     this._hass = hass;
@@ -138,25 +148,32 @@ export class JoyEnergyFlowCardEditor extends HTMLElement {
     }
     if (!this._form) {
       this._form = document.createElement("ha-form") as HTMLElement & Record<string, any>;
-      this._form.computeLabel = computeLabel;
+      this._form.computeLabel = (item: { name?: string; title?: string }) => toggleLabel(this._dash, item.name) ?? computeLabel(item);
       this._form.computeHelper = computeHelper;
       this._form.addEventListener("value-changed", (e: Event) => this._valueChanged(e as CustomEvent));
       this.appendChild(this._form);
     }
-    const data = toForm(this._config);
+    if (this._dash === null && this._hass) {
+      this._dash = [];
+      loadDashboardConsumers(this._hass).then((list) => {
+        this._dash = list;
+        this._render();
+      });
+    }
+    const data = toForm(this._config, this._dash ?? []);
     this._form.hass = this._hass;
     this._form.data = data;
-    this._form.schema = buildSchema(data);
+    this._form.schema = buildSchema(data, this._dash);
   }
 
   private _valueChanged(e: CustomEvent): void {
     e.stopPropagation();
     if (!this._config) return;
-    const config = fromForm(e.detail.value as FormData, this._config);
+    const config = fromForm(e.detail.value as FormData, this._config, this._dash ?? []);
     this._config = config;
     if (this._form) {
-      this._form.data = toForm(config);
-      this._form.schema = buildSchema(this._form.data);
+      this._form.data = toForm(config, this._dash ?? []);
+      this._form.schema = buildSchema(this._form.data, this._dash);
     }
     fireEvent(this, "config-changed", { config });
   }

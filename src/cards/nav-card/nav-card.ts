@@ -40,9 +40,6 @@ export class JoyNavCard extends LitElement {
   /** Ansichten des Dashboards (Automatik); null = noch nicht geladen */
   @state() private _views: NavItem[] | null = null;
   private _viewsFor?: string;
-  /** Wischen erkennen: Startpunkt und Scroll-Stand beim Aufsetzen des Fingers */
-  private _down?: { x: number; y: number; scroll: number };
-  private _swiped = false;
 
   setConfig(config: NavCardConfig): void {
     if (!config) throw new Error("Konfiguration fehlt");
@@ -86,6 +83,7 @@ export class JoyNavCard extends LitElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    document.removeEventListener("scroll", this._onAnyScroll, { capture: true });
     window.removeEventListener("location-changed", this._onLocation);
     window.removeEventListener("popstate", this._onLocation);
   }
@@ -159,15 +157,17 @@ export class JoyNavCard extends LitElement {
     return html`<ha-card class="nav ${c.layout} ${c.size}">
       <nav
         aria-label="Navigation"
-        @pointerdown=${this._pointerDown}
-        @pointermove=${this._pointerMove}
-        @scroll=${this._onScroll}
+        @touchstart=${{ handleEvent: (e: TouchEvent) => this._touchStart(e), passive: true }}
+        @touchmove=${{ handleEvent: (e: TouchEvent) => this._touchMove(e), passive: true }}
+        @touchend=${(e: TouchEvent) => this._touchEnd(e)}
+        @touchcancel=${(e: TouchEvent) => this._touchEnd(e, true)}
       >
         ${items.map((item, i) => {
           const on = i === active;
           const badge = item.badge && badgeOn(this.hass!.states[item.badge]?.state);
           return html`<button
             class="item ${on ? "active" : ""}"
+            data-index=${i}
             title=${item.name ?? item.path}
             aria-label=${item.name ?? item.path}
             aria-current=${on ? "page" : "false"}
@@ -182,30 +182,55 @@ export class JoyNavCard extends LitElement {
   }
 
   // --- Wischen ist kein Tippen ---------------------------------------------------
-  // Auf dem Handy lässt sich die Leiste seitlich schieben. Der Browser meldet danach manchmal trotzdem einen
-  // Klick auf das Symbol, auf dem der Finger lag. Hat sich der Finger mehr als ein paar Pixel bewegt oder
-  // die Leiste gescrollt, wird der Klick verworfen.
+  // Auf dem Handy lässt sich die Leiste seitlich schieben. Danach meldete der Browser trotzdem einen Klick
+  // auf das Symbol unter dem Finger. Zeiger-Ereignisse reichen zum Erkennen nicht: Sobald der Browser
+  // scrollt, bricht er sie nach wenigen Pixeln ab, und scrollen kann auch der Bereich um die Karte.
+  // Deshalb entscheidet bei Touch die Karte selbst beim Loslassen: navigiert wird nur, wenn sich der Finger
+  // kaum bewegt hat, nichts gescrollt hat und die Berührung nicht abgebrochen wurde. Den Klick, den der
+  // Browser danach noch schickt, ignoriert sie. Maus und Tastatur laufen über den normalen Klick.
 
-  private _pointerDown(e: PointerEvent): void {
-    const nav = e.currentTarget as HTMLElement;
-    this._down = { x: e.clientX, y: e.clientY, scroll: nav.scrollLeft };
-    this._swiped = false;
+  private _touch?: { x: number; y: number; t: number; moved: boolean };
+  /** Zeitpunkt der letzten Touch-Berührung; Klicks kurz danach stammen vom Touch und werden ignoriert. */
+  private _lastTouch = 0;
+
+  private _onAnyScroll = () => {
+    if (this._touch) this._touch.moved = true;
+  };
+
+  private _touchStart(e: TouchEvent): void {
+    const p = e.touches[0];
+    if (!p || e.touches.length > 1) {
+      this._touch = undefined;
+      return;
+    }
+    this._touch = { x: p.clientX, y: p.clientY, t: Date.now(), moved: false };
+    // Scrollen irgendwo (Leiste, Footer, Seite) während der Berührung zählt als Wischen
+    document.addEventListener("scroll", this._onAnyScroll, { capture: true, passive: true });
   }
 
-  private _pointerMove(e: PointerEvent): void {
-    if (!this._down) return;
-    if (Math.abs(e.clientX - this._down.x) > 8 || Math.abs(e.clientY - this._down.y) > 8) this._swiped = true;
+  private _touchMove(e: TouchEvent): void {
+    const p = e.touches[0];
+    if (this._touch && p && (Math.abs(p.clientX - this._touch.x) > 10 || Math.abs(p.clientY - this._touch.y) > 10)) {
+      this._touch.moved = true;
+    }
   }
 
-  private _onScroll(e: Event): void {
-    if (this._down && Math.abs((e.currentTarget as HTMLElement).scrollLeft - this._down.scroll) > 2) this._swiped = true;
+  private _touchEnd(e: TouchEvent, cancelled = false): void {
+    document.removeEventListener("scroll", this._onAnyScroll, { capture: true });
+    const touch = this._touch;
+    this._touch = undefined;
+    this._lastTouch = Date.now();
+    if (!touch || cancelled || touch.moved || Date.now() - touch.t > 700) return;
+    // Tippen auf ein Symbol: das Symbol über den Ereignispfad finden (auch durch das Shadow DOM)
+    const btn = e.composedPath().find((n) => n instanceof HTMLElement && n.classList.contains("item")) as HTMLElement | undefined;
+    const i = btn ? Number(btn.dataset.index) : NaN;
+    const item = this._items[i];
+    if (item) this._go(item);
   }
 
   private _click(e: Event, item: NavItem): void {
-    const swiped = this._swiped;
-    this._down = undefined;
-    this._swiped = false;
-    if (swiped) {
+    // Klick, den der Browser nach einer Berührung schickt: schon in _touchEnd entschieden
+    if (Date.now() - this._lastTouch < 800) {
       e.preventDefault();
       e.stopPropagation();
       return;

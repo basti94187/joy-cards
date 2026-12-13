@@ -155,7 +155,10 @@ export class JoyNavCard extends LitElement {
     }
     const active = this._activeIndex(items);
     return html`<ha-card class="nav ${c.layout} ${c.size}">
+      <!-- ha-scrollbar: swipe-navigation (hass-swipe-navigation) ignoriert seitliches Wischen auf Elementen
+           mit dieser Klasse, solange sie seitlich überlaufen. So wechselt beim Schieben der Leiste nicht die Ansicht. -->
       <nav
+        class="ha-scrollbar"
         aria-label="Navigation"
         @touchstart=${{ handleEvent: (e: TouchEvent) => this._touchStart(e), passive: true }}
         @touchmove=${{ handleEvent: (e: TouchEvent) => this._touchMove(e), passive: true }}

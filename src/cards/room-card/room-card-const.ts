@@ -34,7 +34,31 @@ export interface RoomCardConfig {
   /** Größe der Kacheln im aufgeklappten Zustand (Standard: medium) */
   lights_size?: TileSize;
   controls_size?: TileSize;
+  /**
+   * Welche Arten von Status-Symbolen die Automatik zeigt (Standard: alle). Werte: Geräteklassen von
+   * binary_sensor (window, door, motion …) und die Domains cover, media_player, lock.
+   */
+  status_types?: string[];
 }
+
+/** Auswählbare Arten für die Status-Automatik, in Anzeige-Reihenfolge. */
+export const STATUS_TYPES: Array<{ value: string; label: string }> = [
+  { value: "window", label: "Fenster" },
+  { value: "door", label: "Türen" },
+  { value: "garage_door", label: "Garagentore" },
+  { value: "opening", label: "Öffnungen" },
+  { value: "motion", label: "Bewegung" },
+  { value: "occupancy", label: "Belegung" },
+  { value: "presence", label: "Anwesenheit" },
+  { value: "moisture", label: "Wasser / Feuchtigkeit" },
+  { value: "smoke", label: "Rauch" },
+  { value: "gas", label: "Gas" },
+  { value: "carbon_monoxide", label: "Kohlenmonoxid" },
+  { value: "cover", label: "Rollläden / Markisen" },
+  { value: "media_player", label: "Medien" },
+  { value: "lock", label: "Schlösser" },
+];
+export const ALL_STATUS_TYPES = STATUS_TYPES.map((t) => t.value);
 
 export type TileSize = "small" | "medium" | "large" | "wide";
 export const TILE_SIZES: Array<{ value: TileSize; label: string }> = [

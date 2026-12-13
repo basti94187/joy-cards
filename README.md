@@ -37,6 +37,7 @@ navigation_path: /dashboard-raeume/kuche
 | `sensors` | `auto` | Aufgeklappt: Sensoren |
 | `show_all_status` | `false` | im Überblick auch ruhige Status zeigen |
 | `lights_off_button` | `true` | Button „Alle Leuchten aus“ im eingeklappten Zustand, nur sichtbar, wenn eine Leuchte an ist |
+| `status_types` | alle | Welche Status-Symbole die Automatik zeigt: Geräteklassen `window`, `door`, `garage_door`, `opening`, `motion`, `occupancy`, `presence`, `moisture`, `smoke`, `gas`, `carbon_monoxide` sowie `cover`, `media_player`, `lock` |
 | `lights_size`, `controls_size` | `medium` | Kachelgröße der Leuchten bzw. Geräte im aufgeklappten Zustand: `small`, `medium`, `large` (Icon oben), `wide` (höchstens zwei je Zeile) |
 | `exclude` | `[]` | Entitäten, die nirgends erscheinen |
 | `expanded` | `false` | startet aufgeklappt |

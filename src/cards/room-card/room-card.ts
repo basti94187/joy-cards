@@ -168,9 +168,12 @@ export class JoyRoomCard extends LitElement {
 
     let status = slot("status");
     if (isAuto(cfg.status)) {
-      status = status.filter(
-        (id) => domainOf(id) !== "binary_sensor" || STATUS_CLASSES.includes(hass.states[id]?.attributes.device_class),
-      );
+      // Automatik: nur die gewählten Arten (binary_sensor nach Geräteklasse, sonst nach Domain)
+      const types = new Set(cfg.status_types ?? [...STATUS_CLASSES, "cover", "media_player", "lock"]);
+      status = status.filter((id) => {
+        const domain = domainOf(id);
+        return domain === "binary_sensor" ? types.has(hass.states[id]?.attributes.device_class) : types.has(domain);
+      });
     }
 
     const allControls = slot("controls");

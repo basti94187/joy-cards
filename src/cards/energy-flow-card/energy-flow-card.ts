@@ -140,7 +140,7 @@ export class JoyEnergyFlowCard extends LitElement {
       grid: c.grid_power ?? p.gridPower,
       solar: c.solar_power ? [c.solar_power] : p.solarPower,
       battery: c.battery_power ?? p.batteryPower,
-      soc: c.battery_soc,
+      soc: c.battery_soc ?? this._autoSoc(c.battery_power ?? p.batteryPower),
     };
   }
 
@@ -148,6 +148,20 @@ export class JoyEnergyFlowCard extends LitElement {
    * Verbraucher unten: die größten einzeln, dann „Weitere“ (Summe der übrigen gemessenen)
    * und „Nicht erfasst“ (Hausverbrauch minus alles Gemessene).
    */
+  /** Ladestand automatisch: Sensor mit Geräteklasse battery (in %) am selben Gerät wie die Speicher-Leistung. */
+  private _autoSoc(powerId?: string): string | undefined {
+    const hass = this.hass!;
+    const dev = powerId ? hass.entities?.[powerId]?.device_id : undefined;
+    if (!dev) return undefined;
+    return Object.values(hass.entities).find(
+      (e) =>
+        e.device_id === dev &&
+        e.entity_id.startsWith("sensor.") &&
+        hass.states[e.entity_id]?.attributes.device_class === "battery" &&
+        hass.states[e.entity_id]?.attributes.unit_of_measurement === "%",
+    )?.entity_id;
+  }
+
   private _consumers(house: number): Consumer[] {
     const c = this._c;
     const hass = this.hass!;
@@ -309,23 +323,43 @@ export class JoyEnergyFlowCard extends LitElement {
         Math.abs(g) > IDLE_W,
       )}
       ${this._houseNode(v, pos(NODE.house.x, NODE.house.y))}
-      ${v.hasBattery
-        ? this._node(
-            "battery",
-            pos(NODE.battery.x, NODE.battery.y),
-            this._batteryIcon(v.soc),
-            [v.soc !== undefined ? `Speicher ${de(v.soc)} %` : "Speicher", (v.battery ?? 0) > IDLE_W ? "entlädt" : (v.battery ?? 0) < -IDLE_W ? "lädt" : ""]
-              .filter(Boolean)
-              .join(" · "),
-            v.battery === undefined ? "–" : fmtW(Math.abs(v.battery)),
-            v.batteryId ?? v.socId,
-            Math.abs(v.battery ?? 0) > IDLE_W,
-          )
-        : nothing}
+      ${v.hasBattery ? this._batteryNode(v, pos(NODE.battery.x, NODE.battery.y)) : nothing}
       ${consumers.map((cons, i) =>
         this._node(`${cons.kind ?? "consumer"} small`, pos(xs[i], CONSUMER_Y), cons.icon, cons.name, fmtW(cons.w), cons.entity, (cons.w ?? 0) > IDLE_W, "", cons.title),
       )}
     </div>`;
+  }
+
+  /**
+   * Speicher: Ladestand groß im Kreis, der Ring füllt sich im Uhrzeigersinn mit dem Ladestand
+   * (unter 20 % orange). Darunter Leistung und „lädt“/„entlädt“.
+   */
+  private _batteryNode(v: ReturnType<JoyEnergyFlowCard["_values"]>, style: string): TemplateResult {
+    const b = v.battery ?? 0;
+    const state = b > IDLE_W ? "entlädt" : b < -IDLE_W ? "lädt" : "Speicher";
+    const soc = v.soc !== undefined ? Math.max(0, Math.min(100, v.soc)) : undefined;
+    const ring =
+      soc !== undefined
+        ? `--soc-c:${soc < 20 ? "var(--_alert)" : "var(--_battery)"};--soc:${soc.toFixed(1)}%`
+        : "";
+    const entity = v.socId ?? v.batteryId;
+    return html`<button
+      class="node battery ${Math.abs(b) > IDLE_W ? "active" : ""} ${soc !== undefined ? "has-soc" : ""}"
+      style="${style};${ring}"
+      ?disabled=${!entity}
+      title=${soc !== undefined ? `Speicher ${de(soc)} %, ${state === "Speicher" ? "ruht" : state} ${fmtW(Math.abs(b))}` : "Speicher"}
+      @click=${(e: Event) => entity && this._moreInfo(e, entity)}
+    >
+      <span class="circle">
+        ${soc !== undefined
+          ? html`<span class="soc">${de(soc)}<small>%</small></span>`
+          : html`<ha-icon .icon=${this._batteryIcon(undefined)}></ha-icon>`}
+      </span>
+      <span class="caption">
+        <span class="val">${v.battery === undefined ? "–" : fmtW(Math.abs(b))}</span>
+        <span class="lbl">${state}</span>
+      </span>
+    </button>`;
   }
 
   private _batteryIcon(soc?: number): string {
@@ -414,13 +448,28 @@ export class JoyEnergyFlowCard extends LitElement {
         flex-direction: column-reverse;
         transform: translate(-50%, calc(-100% + var(--s) / 2));
       }
-      /* Speicher: Ladestand und „lädt/entlädt“ dürfen umbrechen */
-      .node.battery {
-        width: min(116px, 30cqw);
+      /* Speicher: Ladestand im Kreis, Ring füllt sich mit dem Ladestand */
+      .node.battery.has-soc .circle {
+        border: 4px solid transparent;
+        background:
+          linear-gradient(var(--_surface), var(--_surface)) padding-box,
+          conic-gradient(var(--soc-c) 0 var(--soc), rgba(255, 255, 255, 0.1) var(--soc) 100%) border-box;
+        color: var(--_text);
       }
-      .node.battery .lbl {
-        white-space: normal;
-        text-align: center;
+      .node.battery.has-soc.active .circle {
+        box-shadow: 0 0 18px color-mix(in srgb, var(--_battery) 28%, transparent);
+      }
+      .soc {
+        font-size: clamp(12px, 3.6cqw, 15px);
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+      }
+      .soc small {
+        font-size: 0.7em;
+        font-weight: 600;
+        margin-left: 1px;
+        color: var(--_text-2);
       }
       /* Farbe der Knoten (spezifischer als .node, sonst gewinnt dessen Grau) */
       .node.solar {

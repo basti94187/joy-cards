@@ -27,6 +27,7 @@ const HELPERS: Record<string, string> = {
   grid_power: "Leer = aus dem Energie-Dashboard. Positiv = Bezug, negativ = Einspeisung.",
   solar_power: "Leer = aus dem Energie-Dashboard.",
   battery_power: "Leer = aus dem Energie-Dashboard. Positiv = Entladen.",
+  battery_soc: "Leer = Akku-Sensor (%) am selben Gerät wie die Speicher-Leistung.",
   consumers: "Leer = alle Verbraucher aus dem Energie-Dashboard. Die größten erscheinen einzeln, der Rest unter „Weitere“.",
 };
 

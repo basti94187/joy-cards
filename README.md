@@ -225,7 +225,7 @@ type: custom:joy-energy-flow-card
 | `name` / `icon` | Kopfzeile (Standard: Energiefluss) |
 | `grid_power`, `solar_power`, `battery_power` | eigene Leistungs-Entitäten statt der aus dem Energie-Dashboard |
 | `grid_invert`, `battery_invert` | Vorzeichen umdrehen (Standard: Netz positiv = Bezug, Speicher positiv = Entladen) |
-| `battery_soc` | Ladestand des Speichers in % |
+| `battery_soc` | Ladestand des Speichers in %: steht groß im Speicher-Kreis, der Ring füllt sich damit (unter 20 % orange). Leer = Sensor mit Geräteklasse `battery` am selben Gerät wie die Speicher-Leistung |
 | `consumers` | feste Verbraucher (Leistung), auch mit `name` und `icon`; leer = alle aus dem Energie-Dashboard |
 | `consumers_count` | wie viele davon einzeln (Standard 3, die gerade am meisten ziehen) |
 | `show_other` | Knoten „Weitere“ mit der Summe der übrigen (Standard an) |

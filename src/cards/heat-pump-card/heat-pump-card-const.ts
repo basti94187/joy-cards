@@ -31,6 +31,8 @@ export interface HeatPumpCardConfig {
 
   pressure?: string;
   flow_rate?: string;
+  /** Wärmeleistung jetzt (W/kW, wasserseitig). Leer = Volumenstrom × 1,163 × (Vorlauf − Rücklauf) */
+  heat_power?: string;
   compressor?: string;
 
   /** Strom heute (Tageszähler, Wh/kWh) */
@@ -76,6 +78,7 @@ export const ENTITY_KEYS = [
   "state",
   "active",
   "power",
+  "heat_power",
   "outdoor",
   "flow",
   "flow_target",

@@ -13,6 +13,7 @@ const LABELS: Record<string, string> = {
   state: "Betriebsart (Text)",
   active: "Verdichter läuft",
   power: "Elektrische Leistung",
+  heat_power: "Wärmeleistung jetzt",
   compressor: "Verdichter-Leistung / Modulation",
   defrost: "Enteisung aktiv",
   error: "Störung",
@@ -38,6 +39,7 @@ const LABELS: Record<string, string> = {
 };
 
 const HELPERS: Record<string, string> = {
+  heat_power: "Wasserseitige Wärmeleistung. Leer = aus Durchfluss × 1,163 × Spreizung berechnet (braucht Durchfluss, Vorlauf, Rücklauf).",
   state: "Sensor mit dem Betriebszustand, z. B. Heizen, Warmwasser, Bereitschaft.",
   active: "binary_sensor. Ohne diese Angabe gilt die Wärmepumpe ab der Leistung unten als laufend.",
   hot_water: "Sensor oder water_heater (aktuelle Temperatur).",
@@ -140,6 +142,7 @@ export function buildSchema(data: FormData, schemaCard = false): unknown[] {
       schema: [
         { name: "state", selector: ANY },
         { name: "power", selector: SENSOR("power") },
+        { name: "heat_power", selector: SENSOR("power") },
         { name: "active", selector: { entity: { filter: { domain: "binary_sensor" } } } },
         { name: "compressor", selector: SENSOR() },
         { name: "defrost", selector: { entity: { filter: { domain: "binary_sensor" } } } },

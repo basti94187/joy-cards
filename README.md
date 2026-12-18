@@ -165,6 +165,7 @@ heat_today:
 | `outdoor`, `flow`, `flow_target`, `return` | Temperaturen |
 | `hot_water`, `hot_water_target` | Sensor, number oder `water_heater` (aktuelle bzw. Solltemperatur) |
 | `pressure`, `flow_rate` | Anlagendruck, Durchfluss |
+| `heat_power` | Wärmeleistung jetzt (W/kW, wasserseitig). Leer = berechnet aus Durchfluss × 1,163 × (Vorlauf − Rücklauf). Dazu „COP jetzt“ = Wärmeleistung ÷ elektrische Leistung |
 | `energy_today`, `heat_today` | Tageszähler (Wh/kWh), auch als Liste, die addiert wird; ergibt die Tages-Arbeitszahl |
 | `energy_total`, `heat_total` | Gesamtzähler (Wh/kWh), auch als Liste; ergibt die Arbeitszahl seit Inbetriebnahme (Gruppe „Gesamt“, in der Effizienz-Kachel „gesamt …“) |
 | `heat_is_ambient` | `true`, wenn die Wärmezähler nur die **Umweltwärme** zählen (z. B. „Ertrag“/Yield bei Vaillant eBUS). Die Karte rechnet dann den Strom dazu: Wärme = Umweltwärme + Strom. Ohne diese Option wäre die Arbeitszahl um 1 zu niedrig. Gilt für heute und gesamt |

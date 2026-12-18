@@ -54,6 +54,10 @@ export class JoyHeatPumpSchemaCard extends JoyHeatPumpCard {
 
     // Werte unter dem Schaubild
     const stats: Stat[] = [];
+    if (v.heatPower !== undefined) {
+      stats.push({ label: v.heatPowerCalc ? "Wärmeleistung (ber.)" : "Wärmeleistung", value: fmtW(v.heatPower), entity: c.heat_power, tone: "warm" });
+    }
+    if (v.copNow !== undefined) stats.push({ label: "COP jetzt", value: fmtNum(v.copNow, "", 1), tone: "good" });
     if (c.energy_today) stats.push({ label: "Strom heute", value: fmtKWh(v.energy), entity: toList(c.energy_today)[0] });
     if (c.heat_today) stats.push({ label: "Wärme heute", value: fmtKWh(v.heat), entity: toList(c.heat_today)[0] });
     if (v.workRatio !== undefined) stats.push({ label: "Arbeitszahl heute", value: fmtNum(v.workRatio, "", 2), tone: "good" });

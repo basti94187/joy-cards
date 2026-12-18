@@ -204,7 +204,13 @@ export class JoyHeatPumpCard extends LitElement {
     const cop = c.cop ? this._num(c.cop) : undefined;
     const flow = this._num(c.flow);
     const ret = this._num(c.return);
+    const heatPower = this._heatPower(flow, ret, active);
+    // COP jetzt: nur sinnvoll, wenn die Wärmepumpe merklich Strom zieht
+    const copNow = heatPower !== undefined && power !== undefined && power > 50 && heatPower > 0 ? heatPower / power : undefined;
     return {
+      heatPower,
+      heatPowerCalc: !c.heat_power && heatPower !== undefined,
+      copNow,
       power,
       active,
       stateText,
@@ -221,6 +227,22 @@ export class JoyHeatPumpCard extends LitElement {
       flow,
       ret,
     };
+  }
+
+  /**
+   * Wärmeleistung jetzt in W: aus der Entität `heat_power`, sonst berechnet als
+   * Volumenstrom [l/h] × 1,163 Wh/(l·K) × (Vorlauf − Rücklauf) [K]. Steht die Wärmepumpe, ist die
+   * berechnete Leistung 0 (die Spreizung ist dann nur Messrauschen).
+   */
+  protected _heatPower(flow: number | undefined, ret: number | undefined, active: boolean | undefined): number | undefined {
+    const c = this._c;
+    if (c.heat_power) return powerW(this.hass!, c.heat_power);
+    const rate = this._num(c.flow_rate);
+    if (rate === undefined || flow === undefined || ret === undefined) return undefined;
+    if (active === false) return 0;
+    const u = this._unit(c.flow_rate).toLowerCase().replace(/\s/g, "");
+    const lph = u === "m³/h" || u === "m3/h" ? rate * 1000 : u === "l/min" ? rate * 60 : u === "l/s" ? rate * 3600 : rate;
+    return Math.round(lph * 1.163 * (flow - ret));
   }
 
   /**
@@ -281,6 +303,18 @@ export class JoyHeatPumpCard extends LitElement {
           c.power && c.energy_today ? `${fmtKWh(v.energy)} heute` : c.power ? "Strom jetzt" : "Strom heute",
           "",
           c.power ?? toList(c.energy_today)[0],
+        ),
+      );
+    }
+    if (v.heatPower !== undefined) {
+      tiles.push(
+        this._tile(
+          "Wärme",
+          "mdi:radiator",
+          fmtW(v.heatPower),
+          v.copNow !== undefined ? `COP jetzt ${fmtNum(v.copNow, "", 1)}` : v.heatPowerCalc ? "berechnet" : "Wärmeleistung jetzt",
+          v.active && (v.heatPower ?? 0) > 0 ? (v.hotWater ? "water" : "warm") : "",
+          c.heat_power,
         ),
       );
     }
@@ -370,6 +404,10 @@ export class JoyHeatPumpCard extends LitElement {
     if (c.return) kreis.push({ label: "Rücklauf", value: this._temp(c.return), entity: c.return });
     if (v.flow !== undefined && v.ret !== undefined) kreis.push({ label: "Spreizung", value: fmtNum(v.flow - v.ret, "K", 1) });
     if (c.flow_rate) kreis.push({ label: "Durchfluss", value: this._value(c.flow_rate), entity: c.flow_rate });
+    if (v.heatPower !== undefined) {
+      kreis.push({ label: v.heatPowerCalc ? "Wärmeleistung (berechnet)" : "Wärmeleistung", value: fmtW(v.heatPower), entity: c.heat_power, tone: "warm" });
+    }
+    if (v.copNow !== undefined) kreis.push({ label: "COP jetzt", value: fmtNum(v.copNow, "", 1), tone: "good" });
     if (c.pressure) kreis.push({ label: "Druck", value: fmtNum(this._num(c.pressure), this._unit(c.pressure), 1), entity: c.pressure });
     if (c.hot_water) kreis.push({ label: "Warmwasser", value: this._temp(c.hot_water), entity: c.hot_water });
     if (c.hot_water_target) kreis.push({ label: "Warmwasser Soll", value: this._temp(c.hot_water_target, "temperature"), entity: c.hot_water_target });

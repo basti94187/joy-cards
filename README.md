@@ -286,6 +286,28 @@ items:
 
 Aktiv ist das Ziel, dessen Pfad zur aktuellen Seite passt (auch Unterseiten darunter). Im Editor holt „Ansichten übernehmen“ die Ansichten des Dashboards als Liste, die sich dann sortieren und ändern lässt.
 
+### `custom:joy-wallbox-card`
+
+Wallbox zum Aufklappen, im selben dunklen Design.
+
+- **Kopf:** „Lädt mit 10,9 kW · 3-phasig“, „Auto angesteckt, lädt nicht“, „Bereit, kein Auto angesteckt“ oder „Fehler: …“; Symbol grün beim Laden, orange angesteckt, rot bei Fehler.
+- **Eingeklappt:** Kacheln Leistung, Diese/Letzte Ladung (kWh, Kosten, Dauer), Heute und Dieser Monat (kWh und Kosten), optional Auto (Ladestand, Reichweite).
+- **Aufgeklappt:** Knöpfe Start/Pause/Stopp, Wallbox (Zustand, Strom und Spannung je Phase, freigegebener und maximaler Strom, Temperatur), Ladung (Energie, Kosten, Beginn, Ende, Dauer, Ø Leistung, Preis) und Balken „Geladen je Tag“ mit Summe und Kosten.
+
+**KEBA wird automatisch erkannt:** Beim Anlegen über die Kartenauswahl (oder im Editor mit „KEBA automatisch eintragen“) trägt die Karte alle Entitäten der KEBA-Integration ein (`…_active_power`, `…_total_energy`, `…_session_energy`, Phasen, Knöpfe …).
+
+```yaml
+type: custom:joy-wallbox-card
+power: sensor.keba_active_power
+total_energy: sensor.keba_total_energy
+session_energy: sensor.keba_session_energy
+charging: binary_sensor.keba_charging
+plugged: binary_sensor.keba_vehicle_plugged
+price: input_number.strompreis   # leer = Netzpreis aus dem Energie-Dashboard
+```
+
+Heute, Monat und die Balken kommen aus der Langzeitstatistik des Gesamtzählers. Kosten = kWh × Preis (fester Preis, keine PV-Anrechnung).
+
 ### `custom:joy-card` (Baukasten, Test)
 
 Allgemeine Karte zum Aufklappen, die du aus Bausteinen zusammenstellst.

@@ -6,6 +6,7 @@ import { JOY_CARD_TAG } from "./cards/joy-card/joy-card";
 import { ENERGY_FLOW_CARD_TAG } from "./cards/energy-flow-card/energy-flow-card";
 import { WATER_CARD_TAG } from "./cards/water-card/water-card";
 import { NAV_CARD_TAG } from "./cards/nav-card/nav-card";
+import { WALLBOX_CARD_TAG } from "./cards/wallbox-card/wallbox-card";
 
 declare const __VERSION__: string;
 
@@ -56,6 +57,12 @@ window.customCards.push({
   type: NAV_CARD_TAG,
   name: "Joy Nav Card",
   description: "Navigationsleiste für den Footer: Symbole zum Wechseln der Ansichten, die aktive ist hervorgehoben. Ohne Einstellung automatisch aus den Ansichten des Dashboards.",
+  preview: true,
+});
+window.customCards.push({
+  type: WALLBOX_CARD_TAG,
+  name: "Joy Wallbox Card",
+  description: "Wallbox zum Aufklappen: Laden jetzt, diese Ladung, heute und Monat mit Kosten, aufgeklappt Phasen, Sitzung, Balken je Tag und Start/Pause/Stopp. Erkennt KEBA automatisch.",
   preview: true,
 });
 

@@ -4,6 +4,7 @@
 import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { classMap } from "lit/directives/class-map.js";
+import { live } from "lit/directives/live.js";
 import { joyBaseStyles } from "../../shared/theme";
 import { trackKeyboardFocus } from "../../shared/focus";
 import { fireEvent, type HassEntity, type HomeAssistant } from "../../shared/types";
@@ -43,7 +44,7 @@ const ACTIONS: Action[] = [
   { key: "serve", label: "Jetzt servieren", icon: "mdi:play", script: "servieren", confirm: "Nächste befüllte Schale jetzt servieren?" },
   { key: "delay", label: "+30 min", icon: "mdi:clock-plus-outline", script: "verschieben", data: { minuten: 30 }, confirm: "Nächste Mahlzeit um 30 min verschieben?" },
   { key: "skip", label: "Auslassen", icon: "mdi:skip-next-outline", script: "auslassen", confirm: "Nächste Fütterungszeit auslassen? Die Schalen rücken auf die folgenden Zeiten." },
-  { key: "close", label: "Deckel zu", icon: "mdi:lock-outline", script: "deckel_schliessen" },
+  { key: "close", label: "Deckel zu", icon: "mdi:lock-outline", script: "deckel_schliessen", confirm: "Deckel beider Automaten jetzt schließen?" },
 ];
 
 @customElement(FEEDER_CARD_TAG)
@@ -362,7 +363,7 @@ export class JoyFeederCard extends LitElement {
             const k = i + 1;
             const on = this._s(I.timeOn(k)) !== "off";
             const g = [...new Set(cats.map((cat) => this._num(I.amount(cat.key, k))).filter((x): x is number => x !== undefined))];
-            return html`<button class="tile plan ${on ? "" : "off"}" title=${on ? "Antippen: diese Zeit ausschalten" : "Antippen: diese Zeit einschalten"} @click=${() => this._toggleBool(I.timeOn(k))}>
+            return html`<button class="tile plan ${on ? "" : "off"}" title=${on ? "Antippen: diese Zeit ausschalten" : "Antippen: diese Zeit einschalten"} @click=${() => this._toggleBool(I.timeOn(k), `Fütterungszeit ${(this._s(I.time(k)) ?? "").slice(0, 5)} ${on ? "ausschalten" : "einschalten"}?`)}>
               <b>${(this._s(I.time(k)) ?? "–").slice(0, 5)}</b>
               <span class="lbl">${g.length ? `${g.map((x) => de(x)).join("/")} g` : ""}</span>
             </button>`;
@@ -418,8 +419,8 @@ export class JoyFeederCard extends LitElement {
       <div class="group">
         <div class="label">Betrieb</div>
         ${this._st(I.mode) ? this._selectRow(I.mode) : nothing}
-        ${catBools.map((id) => this._boolRow(id))}
-        ${this._st(rotation) ? this._boolRow(rotation) : nothing}
+        ${catBools.map((id) => this._boolRow(id, true))}
+        ${this._st(rotation) ? this._boolRow(rotation, true) : nothing}
       </div>
       ${tc
         ? html`<div class="group">
@@ -430,8 +431,8 @@ export class JoyFeederCard extends LitElement {
             ${Array.from({ length: tc }, (_, i) => {
               const k = i + 1;
               return html`<div class="pt row" style="--cats:${cats.length}">
-                ${this._toggle_(I.timeOn(k))}
-                <input type="time" .value=${(this._s(I.time(k)) ?? "").slice(0, 5)} @change=${(e: Event) => this._setTime(I.time(k), (e.target as HTMLInputElement).value)} aria-label="Zeit ${k}" />
+                ${this._toggle_(I.timeOn(k), `Fütterungszeit ${(this._s(I.time(k)) ?? "").slice(0, 5)}`)}
+                <input type="time" .value=${live((this._s(I.time(k)) ?? "").slice(0, 5))} @change=${(e: Event) => this._setTime(I.time(k), (e.target as HTMLInputElement).value, k)} aria-label="Zeit ${k}" />
                 ${cats.map((cat) => this._numInput(I.amount(cat.key, k)))}
                 <span class="extras">${cats.map((cat) => this._textInput(I.extra(cat.key, k), cat.name))}</span>
               </div>`;
@@ -453,13 +454,21 @@ export class JoyFeederCard extends LitElement {
     </div>`;
   }
 
-  private _toggle_(id: string): TemplateResult {
+  /** Schalter. Mit `confirm` (true oder Name) fragt HA vor dem Umschalten nach. */
+  private _toggle_(id: string, confirm: boolean | string = true): TemplateResult {
     const on = this._s(id) === "on";
-    return html`<button class="tg ${on ? "on" : ""}" role="switch" aria-checked=${on ? "true" : "false"} aria-label=${this._label(id)} @click=${() => this._toggleBool(id)}></button>`;
+    const name = typeof confirm === "string" ? confirm : `„${this._label(id)}“`;
+    return html`<button
+      class="tg ${on ? "on" : ""}"
+      role="switch"
+      aria-checked=${on ? "true" : "false"}
+      aria-label=${this._label(id)}
+      @click=${() => this._toggleBool(id, confirm ? `${name} ${on ? "ausschalten" : "einschalten"}?` : undefined)}
+    ></button>`;
   }
 
-  private _boolRow(id: string): TemplateResult {
-    return html`<div class="set"><span>${this._label(id)}</span>${this._toggle_(id)}</div>`;
+  private _boolRow(id: string, confirm = false): TemplateResult {
+    return html`<div class="set"><span>${this._label(id)}</span>${this._toggle_(id, confirm)}</div>`;
   }
 
   private _selectRow(id: string): TemplateResult {
@@ -467,7 +476,13 @@ export class JoyFeederCard extends LitElement {
     const opts = (st.attributes.options as string[]) ?? [];
     return html`<div class="set">
       <span>${this._label(id)}</span>
-      <select @change=${(e: Event) => this.hass!.callService("input_select", "select_option", { entity_id: id, option: (e.target as HTMLSelectElement).value })}>
+      <select
+        .value=${live(st.state)}
+        @change=${(e: Event) => {
+          const v = (e.target as HTMLSelectElement).value;
+          this._perform("input_select.select_option", id, { option: v }, `${this._label(id)} auf „${v}“ umstellen?`);
+        }}
+      >
         ${opts.map((o) => html`<option .value=${o} ?selected=${o === st.state}>${o}</option>`)}
       </select>
     </div>`;
@@ -477,32 +492,38 @@ export class JoyFeederCard extends LitElement {
     const st = this._st(id);
     if (!st) return html`<span></span>`;
     const a = st.attributes;
-    const unit = withUnit ? String(a.unit_of_measurement ?? "") : "";
+    const u = String(a.unit_of_measurement ?? "");
     return html`<span class="num">
       <input
         type="number"
-        .value=${st.state}
+        .value=${live(st.state)}
         min=${a.min ?? nothing}
         max=${a.max ?? nothing}
         step=${a.step ?? nothing}
         aria-label=${this._label(id)}
         @change=${(e: Event) => {
           const v = Number((e.target as HTMLInputElement).value);
-          if (!isNaN(v)) this.hass!.callService("input_number", "set_value", { entity_id: id, value: v });
+          if (isNaN(v) || String(v) === st.state || Number(st.state) === v) return;
+          this._perform("input_number.set_value", id, { value: v }, `„${this._label(id)}“ auf ${de(v, v % 1 ? 1 : 0)}${u ? " " + u : ""} ändern?`);
         }}
-      />${unit ? html`<small>${unit}</small>` : nothing}
+      />${withUnit && u ? html`<small>${u}</small>` : nothing}
     </span>`;
   }
 
   private _textInput(id: string, placeholder: string): TemplateResult | typeof nothing {
     const st = this._st(id);
     if (!st) return nothing;
+    const cur = st.state === "unknown" ? "" : st.state;
     return html`<input
       type="text"
-      .value=${st.state === "unknown" ? "" : st.state}
+      .value=${live(cur)}
       placeholder=${placeholder}
       aria-label=${this._label(id)}
-      @change=${(e: Event) => this.hass!.callService("input_text", "set_value", { entity_id: id, value: (e.target as HTMLInputElement).value })}
+      @change=${(e: Event) => {
+        const v = (e.target as HTMLInputElement).value.trim();
+        if (v === cur) return;
+        this._perform("input_text.set_value", id, { value: v }, v ? `„${this._label(id)}“ auf „${v}“ setzen?` : `„${this._label(id)}“ leeren?`);
+      }}
     />`;
   }
 
@@ -524,12 +545,29 @@ export class JoyFeederCard extends LitElement {
     if (entityId) fireEvent(this, "hass-more-info", { entityId });
   }
 
-  private _toggleBool(id: string): void {
-    this.hass!.callService("input_boolean", "toggle", { entity_id: id });
+  private _toggleBool(id: string, confirm?: string): void {
+    this._perform("input_boolean.toggle", id, {}, confirm);
   }
 
-  private _setTime(id: string, value: string): void {
-    if (/^\d{2}:\d{2}$/.test(value)) this.hass!.callService("input_datetime", "set_datetime", { entity_id: id, time: `${value}:00` });
+  private _setTime(id: string, value: string, k: number): void {
+    if (!/^\d{2}:\d{2}$/.test(value)) return this.requestUpdate();
+    this._perform("input_datetime.set_datetime", id, { time: `${value}:00` }, `Fütterungszeit ${k} auf ${value} Uhr ändern?`);
+  }
+
+  /**
+   * Aktion über HAs eigene Aktion ausführen. Mit `confirm` zeigt HA vorher seinen Bestätigungsdialog.
+   * Danach neu zeichnen: bei „Abbrechen“ springen Eingabefelder auf den alten Wert zurück (live()).
+   */
+  private _perform(action: string, entityId: string, data: Record<string, unknown>, confirm?: string): void {
+    const tap = {
+      action: "perform-action",
+      perform_action: action,
+      target: { entity_id: entityId },
+      ...(Object.keys(data).length ? { data } : {}),
+      ...(confirm ? { confirmation: { text: confirm } } : {}),
+    };
+    fireEvent(this, "hass-action", { config: { entity: entityId, tap_action: tap }, action: "tap" });
+    this.requestUpdate();
   }
 
   /** Skript über HAs eigene Aktion starten (mit HAs Bestätigungsdialog). */

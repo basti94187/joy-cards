@@ -380,7 +380,15 @@
   };
   let current = hass;
   const log = (t) => (document.getElementById("log").textContent += t + "\n");
-  document.addEventListener("hass-action", (e) => log("hass-action " + JSON.stringify(e.detail)));
+  document.addEventListener("hass-action", (e) => {
+    log("hass-action " + JSON.stringify(e.detail));
+    // Wie HA: Rückfrage, dann die Aktion ausführen (window.demoConfirm lässt sich im Test ersetzen)
+    const t = e.detail?.config?.tap_action;
+    if (t?.action !== "perform-action") return;
+    if (t.confirmation && !(window.demoConfirm ?? window.confirm)(t.confirmation.text)) return log("abgebrochen: " + t.confirmation.text);
+    const [domain, service] = t.perform_action.split(".");
+    current.callService(domain, service, { ...(t.data ?? {}), ...(t.target ?? {}) });
+  });
   document.addEventListener("hass-more-info", (e) => log("more-info " + e.detail.entityId));
 
   const configs = [

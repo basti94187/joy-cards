@@ -145,6 +145,53 @@
     st("binary_sensor.leck_kueche", "off", { device_class: "moisture", friendly_name: "Leck Küche" }),
     st("switch.garten_bewaesserung", "on", { friendly_name: "Garten Bewässerung" }),
     st("sensor.waschmaschine_status", "run", { friendly_name: "Waschmaschine" }),
+    // Fütterung (Demo, Präfix „futterung“, Katzen Mimi und Luna)
+    ...(() => {
+      const F = "Fütterung ";
+      const at = (min) => new Date(Date.now() + min * 60000).toISOString();
+      const hm = (min) => { const d = new Date(Date.now() + min * 60000); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:00`; };
+      const dt = (min) => { const d = new Date(Date.now() + min * 60000); return `${d.toISOString().slice(0, 10)} ${hm(min)}`; };
+      const out = [
+        st("sensor.futterung_phase", "Kühlen – wartet", { friendly_name: F + "Phase" }),
+        st("input_select.futterung_betrieb", "Automatik", { friendly_name: F + "Betrieb", options: ["Petlibro-App", "Automatik", "Pause", "Wartung"] }),
+        st("sensor.futterung_nachste_mahlzeit", at(68), { device_class: "timestamp" }),
+        st("sensor.futterung_vorwarmstart", at(23), { device_class: "timestamp" }),
+        st("sensor.futterung_nachste_schale", "3"),
+        st("sensor.futterung_vorschau", "Schale 1 → 21:00 (M 80 g / L 80 g) · Schale 2 → Mi 12:30 · Schale 3 → Mi 17:00"),
+        st("input_text.futterung_status", "19:45 – Vorprüfung Schale 3 ok"),
+        st("sensor.futterung_energie_tag", "1.074", { unit_of_measurement: "kWh", device_class: "energy" }),
+        st("sensor.futterung_energie_monat", "23.91", { unit_of_measurement: "kWh", device_class: "energy" }),
+        st("input_boolean.futterung_mimi_aktiv", "on", { friendly_name: F + "Mimi aktiv" }),
+        st("input_boolean.futterung_luna_aktiv", "on", { friendly_name: F + "Luna aktiv" }),
+        st("input_boolean.futterung_kuhl_rotation", "off", { friendly_name: F + "Kühl-Rotation" }),
+        ...["push_basti", "push_joy", "alexa", "push_erfolg", "push_erinnerung"].map((k, i) => st(`input_boolean.futterung_${k}`, i === 4 ? "off" : "on", { friendly_name: F + ({ push_basti: "Push Person 1", push_joy: "Push Person 2", alexa: "Alexa", push_erfolg: "Push Erfolg", push_erinnerung: "Push Erinnerung" })[k] })),
+        ...[["vorwarmdauer", 45, "min", "Vorwärmdauer"], ["futterungsdauer", 10, "min", "Fütterungsdauer"], ["dreh_puffer", 10, "s", "Dreh-Puffer"], ["nachholfenster", 90, "min", "Nachholfenster"], ["mindestabstand", 120, "min", "Mindestabstand"], ["alexa_vorlauf", 5, "min", "Alexa Vorlauf"]].map(([k, v, u, n]) => st(`input_number.futterung_${k}`, String(v), { friendly_name: F + n, unit_of_measurement: u, min: 0, max: 240, step: 1 })),
+        ...["nachgefuellt", "servieren", "verschieben", "auslassen", "deckel_schliessen"].map((k) => st(`script.futterung_${k}`, "off")),
+      ];
+      [[1, "serviert", -440], [2, "serviert", -170], [3, "befüllt", 68]].forEach(([n, z, m]) => out.push(
+        st(`input_select.futterung_schale_${n}_zustand`, z, { options: ["leer", "befüllt", "serviert"] }),
+        st(`input_datetime.futterung_schale_${n}_termin`, dt(m)),
+        st(`input_text.futterung_schale_${n}_menge`, "Mimi 80 g / Luna 80 g"),
+        st(`input_text.futterung_schale_${n}_zusatz`, n === 3 ? "" : ""),
+      ));
+      [["08:00", 0, 70], ["12:30", 1, 80], ["17:00", 1, 80], ["18:00", 0, 70], ["21:00", 1, 80]].forEach(([t, on, g], i) => {
+        const n = i + 1;
+        out.push(st(`input_datetime.futterung_zeit_${n}`, t + ":00", { friendly_name: F + "Zeit " + n }), st(`input_boolean.futterung_zeit_${n}_aktiv`, on ? "on" : "off", { friendly_name: F + "Zeit " + n + " aktiv" }));
+        for (const c of ["mimi", "luna"]) out.push(
+          st(`input_number.futterung_menge_${c}_${n}`, String(g), { unit_of_measurement: "g", min: 0, max: 200, step: 5 }),
+          st(`input_text.futterung_zusatz_${c}_${n}`, c === "mimi" && n === 1 ? "Darmbakterien" : ""),
+        );
+      });
+      for (const [c, temp] of [["mimi", "12.3"], ["luna", "13.3"]]) out.push(
+        st(`select.${c}_local_schale`, "3", { options: ["1", "2", "3"] }),
+        st(`switch.${c}_local_deckel`, "off"),
+        st(`binary_sensor.${c}_local_online`, "on", { device_class: "connectivity" }),
+        st(`sensor.${c}_local_temperatur`, temp, { unit_of_measurement: "°C" }),
+        st(`binary_sensor.${c}_local_katze`, "off", { device_class: "occupancy" }),
+        st(`input_text.futterung_ergebnis_${c}`, "ok"),
+      );
+      return out;
+    })(),
     // KEBA (Demo)
     st("sensor.demo_keba_active_power", "10870", { device_class: "power", unit_of_measurement: "W" }),
     st("sensor.demo_keba_total_energy", "1231.8", { device_class: "energy", unit_of_measurement: "kWh", state_class: "total_increasing" }),
@@ -320,12 +367,15 @@
       const states = { ...current.states };
       for (const id of [].concat(data.entity_id)) {
         const s = states[id];
-        if (data.brightness_pct !== undefined) states[id] = { ...s, state: "on", attributes: { ...s.attributes, brightness: Math.round(data.brightness_pct * 2.55) } };
+        if (data.value !== undefined) states[id] = { ...s, state: String(data.value) };
+        else if (data.option !== undefined) states[id] = { ...s, state: data.option };
+        else if (data.time !== undefined) states[id] = { ...s, state: data.time };
+        else if (data.brightness_pct !== undefined) states[id] = { ...s, state: "on", attributes: { ...s.attributes, brightness: Math.round(data.brightness_pct * 2.55) } };
         else if (data.position !== undefined) states[id] = { ...s, attributes: { ...s.attributes, current_position: data.position } };
         else states[id] = { ...s, state: next(s) };
       }
       current = { ...current, states };
-      [...cards, ...energyCards, ...hpCards, ...joyCards, ...flowCards, ...waterCards, ...navCards, window.wallbox].forEach((c) => (c.hass = current));
+      [...cards, ...energyCards, ...hpCards, ...joyCards, ...flowCards, ...waterCards, ...navCards, window.wallbox, window.feeder].forEach((c) => (c.hass = current));
     },
   };
   let current = hass;
@@ -468,6 +518,13 @@
   wallbox.style.gridColumn = "1 / -1";
   document.getElementById("grid").prepend(wallbox);
   window.wallbox = wallbox;
+  // Futterkarte (erkennt Katzen und Helfer selbst)
+  const feeder = document.createElement("joy-feeder-card");
+  feeder.setConfig({ type: "custom:joy-feeder-card" });
+  feeder.hass = hass;
+  feeder.style.gridColumn = "1 / -1";
+  document.getElementById("grid").prepend(feeder);
+  window.feeder = feeder;
   window.wbConfig = wbConfig;
   // Navigation: automatisch (Demo-Dashboard „demo“) und eigene Ziele mit Punkt
   const navConfigs = [

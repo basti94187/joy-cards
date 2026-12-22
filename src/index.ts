@@ -7,6 +7,7 @@ import { ENERGY_FLOW_CARD_TAG } from "./cards/energy-flow-card/energy-flow-card"
 import { WATER_CARD_TAG } from "./cards/water-card/water-card";
 import { NAV_CARD_TAG } from "./cards/nav-card/nav-card";
 import { WALLBOX_CARD_TAG } from "./cards/wallbox-card/wallbox-card";
+import { FEEDER_CARD_TAG } from "./cards/feeder-card/feeder-card";
 
 declare const __VERSION__: string;
 
@@ -63,6 +64,12 @@ window.customCards.push({
   type: WALLBOX_CARD_TAG,
   name: "Joy Wallbox Card",
   description: "Wallbox zum Aufklappen: Laden jetzt, diese Ladung, heute und Monat mit Kosten, aufgeklappt Phasen, Sitzung, Balken je Tag und Start/Pause/Stopp. Erkennt KEBA automatisch.",
+  preview: true,
+});
+window.customCards.push({
+  type: FEEDER_CARD_TAG,
+  name: "Joy Feeder Card",
+  description: "Katzenfütterung zum Aufklappen: nächste Mahlzeit mit Ablauf, Automaten je Katze, Knöpfe (Nachgefüllt hervorgehoben), Schalen, Plan, Kühlung und Einstellungen für alle Helfer.",
   preview: true,
 });
 

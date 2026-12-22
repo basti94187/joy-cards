@@ -207,7 +207,7 @@ export class JoyFeederCard extends LitElement {
         </div>
         <div class="top">
           ${this._renderNext(empty)}
-          ${empty && c.show_actions ? html`<div class="actions">${this._action(ACTIONS[0])}</div>` : nothing}
+          ${empty && c.show_actions ? html`<div class="actions n1">${this._action(ACTIONS[0])}</div>` : nothing}
           ${this._renderCats()}
         </div>
         <div class="body" ?inert=${!open}>
@@ -276,30 +276,35 @@ export class JoyFeederCard extends LitElement {
         const temp = this._num(cat.temperature);
         const here = this._s(cat.presence);
         const result = this._s(cat.result);
+        const front = bowlSt?.state;
+        const num = (o: string) => o.replace(/\D/g, "") || o;
         return html`<div class="tile cat">
           <div class="cat-head">
             <span class="cat-name"><ha-icon icon="mdi:cat"></ha-icon>${cat.name}</span>
             ${isOnline === undefined
               ? nothing
-              : html`<button class="state ${isOnline ? "good" : "alert"}" @click=${(e: Event) => this._more(e, cat.online)}>
+              : html`<span class="state ${isOnline ? "good" : "alert"}">
                   <ha-icon .icon=${isOnline ? "mdi:wifi" : "mdi:wifi-off"}></ha-icon>${isOnline ? "online" : "offline"}
-                </button>`}
+                </span>`}
           </div>
-          <button class="bowls" @click=${(e: Event) => this._more(e, cat.bowl)}>
-            ${opts.map((o) => html`<span class="bowl ${o === bowlSt?.state ? "on" : ""}">${o.replace(/\D/g, "") || o}</span>`)}
-            <span class="lbl">${bowlSt ? `Teller ${bowlSt.state.replace(/\D/g, "") || bowlSt.state} vorne` : ""}</span>
-          </button>
+          <div class="bowls">
+            ${opts.map((o) => {
+              // Füllung aus dem Zustand der Schale (befüllt/serviert/leer), Ring = Teller vorne
+              const fill = this._s(this._ids.bowlState(Number(num(o)))) ?? "";
+              const cls = fill === "befüllt" ? "full" : fill === "serviert" ? "served" : "empty";
+              return html`<span class="bowl ${cls} ${o === front ? "front" : ""}" title="Schale ${num(o)}: ${fill || "–"}${o === front ? " · vorne" : ""}">${num(o)}</span>`;
+            })}
+            <span class="lbl">${front ? `Teller ${num(front)} vorne` : ""}</span>
+          </div>
           <div class="kv">
             ${lid !== undefined
-              ? html`<span>Deckel</span><button @click=${(e: Event) => this._more(e, cat.lid)} class=${lid === "on" ? "warm" : ""}>
+              ? html`<span>Deckel</span><span class=${lid === "on" ? "warm" : ""}>
                     <ha-icon .icon=${lid === "on" ? "mdi:lock-open-variant-outline" : "mdi:lock-outline"}></ha-icon>${lid === "on" ? "offen" : "zu"}
-                  </button>`
+                  </span>`
               : nothing}
-            ${temp !== undefined ? html`<span>Temperatur</span><button @click=${(e: Event) => this._more(e, cat.temperature)}>${de(temp, 1)} °C</button>` : nothing}
-            ${here !== undefined ? html`<span>Katze da</span><button @click=${(e: Event) => this._more(e, cat.presence)} class=${here === "on" ? "good" : ""}>${here === "on" ? "ja" : "nein"}</button>` : nothing}
-            ${result !== undefined
-              ? html`<span>Letztes Ergebnis</span><button @click=${(e: Event) => this._more(e, cat.result)} class=${result === "ok" ? "good" : "alert"}>${result || "–"}</button>`
-              : nothing}
+            ${temp !== undefined ? html`<span>Temperatur</span><span>${de(temp, 1)} °C</span>` : nothing}
+            ${here !== undefined ? html`<span>Katze da</span><span class=${here === "on" ? "good" : ""}>${here === "on" ? "ja" : "nein"}</span>` : nothing}
+            ${result !== undefined ? html`<span>Letztes Ergebnis</span><span class=${result === "ok" ? "good" : "alert"}>${result || "–"}</span>` : nothing}
           </div>
         </div>`;
       })}
@@ -320,8 +325,8 @@ export class JoyFeederCard extends LitElement {
     const parts: Array<TemplateResult | typeof nothing> = [];
 
     if (c.show_actions) {
-      const acts = (empty ? ACTIONS.slice(1) : ACTIONS).map((a) => this._action(a));
-      parts.push(html`<div class="actions">${acts}</div>`);
+      const list = (empty ? ACTIONS.slice(1) : ACTIONS).filter((a) => this._st(this._ids.script(a.script)));
+      if (list.length) parts.push(html`<div class="actions n${list.length}">${list.map((a) => this._action(a))}</div>`);
     }
 
     // Schalen
@@ -424,7 +429,7 @@ export class JoyFeederCard extends LitElement {
             </div>
             ${Array.from({ length: tc }, (_, i) => {
               const k = i + 1;
-              return html`<div class="pt" style="--cats:${cats.length}">
+              return html`<div class="pt row" style="--cats:${cats.length}">
                 ${this._toggle_(I.timeOn(k))}
                 <input type="time" .value=${(this._s(I.time(k)) ?? "").slice(0, 5)} @change=${(e: Event) => this._setTime(I.time(k), (e.target as HTMLInputElement).value)} aria-label="Zeit ${k}" />
                 ${cats.map((cat) => this._numInput(I.amount(cat.key, k)))}
@@ -779,15 +784,26 @@ export class JoyFeederCard extends LitElement {
         border-radius: 50%;
         display: grid;
         place-items: center;
+        box-sizing: border-box;
         font-size: 12px;
         font-weight: 600;
-        background: var(--_chip-hover);
         color: var(--_text-2);
+        background: transparent;
+        border: 2px dashed var(--_chip-hover);
       }
-      .bowl.on {
+      /* befüllt = gefüllt (kalt), serviert = gedimmt, leer = gestrichelt */
+      .bowl.full {
         background: var(--_cold);
+        border: 2px solid var(--_cold);
         color: #0d2a44;
-        outline: 2px solid var(--_cold);
+      }
+      .bowl.served {
+        background: var(--_chip-hover);
+        border: 2px solid transparent;
+      }
+      /* Teller vorne: Ring in anderer Farbe */
+      .bowl.front {
+        outline: 2px solid var(--_warm);
         outline-offset: 2px;
       }
       .bowls .lbl {
@@ -801,10 +817,20 @@ export class JoyFeederCard extends LitElement {
         font-size: 12.5px;
         line-height: 18px;
       }
-      .kv > span {
+      .kv > span:nth-child(odd) {
         color: var(--_text-2);
       }
-      .kv > button {
+      .kv > span.good:nth-child(even) {
+        color: var(--_good);
+      }
+      .kv > span.warm:nth-child(even) {
+        color: var(--_warm);
+      }
+      .kv > span.alert:nth-child(even) {
+        color: var(--_alert);
+      }
+      .kv > span:nth-child(even) {
+        color: var(--_text);
         text-align: left;
         display: inline-flex;
         align-items: center;
@@ -814,21 +840,33 @@ export class JoyFeederCard extends LitElement {
       }
 
       /* Knöpfe */
+      /* Knöpfe gleichmäßig über die Breite: breit in einer Zeile, schmal in zwei Zeilen ohne Lücken */
       .actions {
-        display: flex;
-        flex-wrap: wrap;
+        display: grid;
+        grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr));
         gap: 8px;
       }
+      .actions.n2 { --n: 2; }
+      .actions.n3 { --n: 3; }
+      .actions.n4 { --n: 4; }
+      .actions.n5 { --n: 5; }
       .action {
-        display: inline-flex;
+        display: flex;
         align-items: center;
+        justify-content: center;
         gap: 6px;
-        height: 36px;
-        padding: 0 14px 0 10px;
-        border-radius: 18px;
+        height: 38px;
+        padding: 0 10px;
+        border-radius: 19px;
         font-size: 13px;
         background: var(--_chip);
+        white-space: nowrap;
+        overflow: hidden;
+        min-width: 0;
         --mdc-icon-size: 18px;
+      }
+      .action ha-icon {
+        flex: none;
       }
       .action:active {
         transform: scale(0.97);
@@ -962,22 +1000,27 @@ export class JoyFeederCard extends LitElement {
       }
       .pt {
         display: grid;
-        grid-template-columns: 42px 84px repeat(var(--cats), 64px) minmax(0, 1fr);
+        grid-template-columns: 42px minmax(80px, 1fr) repeat(var(--cats), minmax(56px, 0.8fr)) minmax(0, 2fr);
         gap: 6px;
         align-items: center;
       }
-      .pt .num input {
-        width: 100%;
+      .pt > *,
+      .pt input {
+        min-width: 0;
       }
       .pt .num {
         display: block;
+      }
+      .pt .num input {
+        width: 100%;
       }
       .head-row {
         font-size: 11.5px;
         color: var(--_text-2);
       }
       .extras {
-        display: flex;
+        display: grid;
+        grid-template-columns: repeat(var(--cats), minmax(0, 1fr));
         gap: 6px;
         min-width: 0;
       }
@@ -1010,9 +1053,41 @@ export class JoyFeederCard extends LitElement {
         left: 19px;
         background: var(--_good);
       }
-      @container (max-width: 420px) {
+      @container (max-width: 520px) {
+        /* 5 Knöpfe: oben 2, unten 3; 4 Knöpfe: 2 × 2; alle Zeilen voll */
+        .actions.n5 {
+          grid-template-columns: repeat(6, minmax(0, 1fr));
+        }
+        .actions.n5 > :nth-child(-n + 2) {
+          grid-column: span 3;
+        }
+        .actions.n5 > :nth-child(n + 3) {
+          grid-column: span 2;
+        }
+        .actions.n4 {
+          --n: 2;
+        }
+        .actions.n3 {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .actions.n3 > :first-child {
+          grid-column: span 2;
+        }
+        .action {
+          font-size: 12.5px;
+          padding: 0 6px;
+          gap: 4px;
+        }
+        /* Plan je Zeit: je Zeit ein kleiner Block, alle Spalten teilen die volle Breite */
         .pt {
-          grid-template-columns: 42px 76px repeat(var(--cats), 52px);
+          grid-template-columns: 42px minmax(0, 1.3fr) repeat(var(--cats), minmax(0, 1fr));
+        }
+        .pt.row {
+          padding: 6px 0;
+          border-bottom: 1px solid var(--_chip);
+        }
+        .pt.row:last-child {
+          border-bottom: none;
         }
         .pt .extras {
           grid-column: 1 / -1;

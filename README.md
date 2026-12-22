@@ -314,7 +314,7 @@ Heute, Monat und die Balken kommen aus der Langzeitstatistik des Gesamtzählers.
 
 Katzenfütterung zum Aufklappen, für eine Fütterung aus HA-Helfern mit gemeinsamem Präfix (Standard `futterung`).
 
-- **Eingeklappt:** flache Kopfzeile mit Phase und Betrieb, „Nächste Mahlzeit“ mit Countdown, Schale, Mengen, Zusatz und Ablauf (Vorwärmen → Servieren → Deckel zu), dazu je Katze ein Block mit Online, Schalen (vordere hervorgehoben), Deckel, Temperatur, Katze da und letztem Ergebnis. Sind alle Schalen leer, steht „Nachgefüllt“ gleich hier.
+- **Eingeklappt:** flache Kopfzeile mit Phase und Betrieb, „Nächste Mahlzeit“ mit Countdown, Schale, Mengen, Zusatz und Ablauf (Vorwärmen → Servieren → Deckel zu), dazu je Katze ein Block (nur Anzeige) mit Online, Schalen (gefüllt = befüllt, gedimmt = serviert, gestrichelt = leer; oranger Ring = Teller vorne), Deckel, Temperatur, Katze da und letztem Ergebnis. Sind alle Schalen leer, steht „Nachgefüllt“ gleich hier.
 - **Aufgeklappt:** Knöpfe (Nachgefüllt hervorgehoben, Jetzt servieren, +30 min, Auslassen, Deckel zu, jeweils mit Bestätigung), Schalen mit Termin und Zustand, Plan (Antippen schaltet eine Zeit an/aus), Strom der Kühlung heute/Monat mit Kosten, letzter Schritt.
 - **Einstellungen** (zweiter Aufklappbereich): Betrieb, Katzen an/aus, Kühl-Rotation, Plan je Zeit (Uhrzeit, Gramm je Katze, Zusatz je Katze), alle `input_number.<präfix>_*` (Ablauf) und `input_boolean.<präfix>_push_*` / `_alexa`.
 

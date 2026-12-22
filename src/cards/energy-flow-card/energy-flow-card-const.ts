@@ -34,6 +34,13 @@ export interface EnergyFlowCardConfig {
 
   /** Kacheln unter dem Schaubild: Autarkie, Eigenverbrauch, Tageswerte */
   show_stats?: boolean;
+  /** Kachel „PV Ersparnis“ (heute und gesamt) */
+  show_savings?: boolean;
+  /** Preis je kWh für die Ersparnis: Entität oder Zahl. Leer = Netzpreis aus dem Energie-Dashboard */
+  savings_price?: string | number;
+  /** Betrag, der zur Gesamt-Ersparnis addiert wird (z. B. Ersparnis vor Beginn der Aufzeichnung) */
+  savings_offset?: number;
+  currency?: string;
   /** Ansicht des Schaubilds beim Laden: live (Leistung jetzt) oder today (kWh seit Mitternacht) */
   view?: "live" | "today";
 }
@@ -45,6 +52,8 @@ export const FLOW_DEFAULTS = {
   show_other: true,
   show_unmeasured: true,
   show_stats: true,
+  show_savings: true,
+  currency: "€",
 };
 
 /** Passendes Icon für einen Verbraucher nach seinem Namen. */

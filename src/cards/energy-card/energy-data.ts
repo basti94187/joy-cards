@@ -121,6 +121,42 @@ export async function fetchToday(hass: HomeAssistant, ids: string[]): Promise<Re
   return out;
 }
 
+/** Änderung der Zähler je Monat seit Beginn der Aufzeichnung (kWh), eine Abfrage für alle. */
+export async function fetchMonths(hass: HomeAssistant, ids: string[]): Promise<Map<string, Record<string, number>>> {
+  const out = new Map<string, Record<string, number>>();
+  if (!ids.length) return out;
+  const res = await hass.callWS<Record<string, Array<{ start: number | string; change?: number | null }>>>({
+    type: "recorder/statistics_during_period",
+    start_time: new Date(2000, 0, 1).toISOString(),
+    statistic_ids: ids,
+    period: "month",
+    types: ["change"],
+    units: { energy: "kWh" },
+  });
+  for (const id of ids) {
+    for (const r of res?.[id] ?? []) {
+      if (typeof r.change !== "number") continue;
+      const t = new Date(typeof r.start === "number" ? r.start : Date.parse(r.start));
+      const key = `${t.getFullYear()}-${t.getMonth()}`;
+      const row = out.get(key) ?? {};
+      row[id] = (row[id] ?? 0) + r.change;
+      out.set(key, row);
+    }
+  }
+  return out;
+}
+
+/**
+ * Selbst genutzter PV-Strom (kWh): direkt vom Dach plus aus dem Speicher.
+ * = PV − Einspeisung − in den Speicher + aus dem Speicher (nimmt an, dass der Speicher aus PV geladen wird).
+ */
+export function pvSelfUsed(v: Record<string, number>, p: EnergySources): number | undefined {
+  const pv = p.solarEnergy.reduce<number | undefined>((s, id) => (v[id] === undefined ? s : (s ?? 0) + v[id]), undefined);
+  if (pv === undefined) return undefined;
+  const get = (id?: string) => (id && v[id] !== undefined ? v[id] : 0);
+  return Math.max(0, pv - get(p.gridExport) - get(p.batteryIn) + get(p.batteryOut));
+}
+
 export interface Point {
   t: number;
   v: number;

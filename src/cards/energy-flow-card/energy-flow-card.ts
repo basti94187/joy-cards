@@ -11,7 +11,7 @@ import { syncFlowDots } from "../../shared/flow-anim";
 import { trackKeyboardFocus } from "../../shared/focus";
 import type { EntityItem } from "../../shared/resolve";
 import { fireEvent, type HomeAssistant } from "../../shared/types";
-import { fetchToday, fmtKWh, fmtW, parsePrefs, powerW, sumW, type EnergySources } from "../energy-card/energy-data";
+import { fetchMonths, fetchToday, fmtKWh, fmtMoney, fmtW, parsePrefs, powerW, pvSelfUsed, sumW, type EnergySources } from "../energy-card/energy-data";
 import {
   ENERGY_FLOW_CARD_EDITOR_TAG,
   ENERGY_FLOW_CARD_TAG,
@@ -102,6 +102,9 @@ export class JoyEnergyFlowCard extends LitElement {
   @state() private _prefs: EnergySources | null = null;
   @state() private _today: Record<string, number> = {};
   @state() private _view: View = "live";
+  /** Selbst genutzter PV-Strom je Monat seit Beginn (kWh), für die Gesamt-Ersparnis */
+  @state() private _selfUsedTotal?: number;
+  private _totalAt = 0;
 
   private _timer?: number;
   private _started = false;
@@ -186,6 +189,31 @@ export class JoyEnergyFlowCard extends LitElement {
     } catch (e) {
       console.warn("joy-energy-flow-card:", e);
     }
+    // Gesamt seit Beginn: höchstens einmal pro Stunde neu laden
+    if (this._c.show_stats && this._c.show_savings && p.solarEnergy.length && Date.now() - this._totalAt > 3_600_000) {
+      this._totalAt = Date.now();
+      try {
+        const months = await fetchMonths(this.hass, [...p.solarEnergy, p.gridExport, p.batteryIn, p.batteryOut].filter((x): x is string => !!x));
+        let sum = 0;
+        for (const row of months.values()) sum += pvSelfUsed(row, p) ?? 0;
+        this._selfUsedTotal = months.size ? sum : undefined;
+      } catch (e) {
+        this._totalAt = 0;
+        console.warn("joy-energy-flow-card:", e);
+      }
+    }
+  }
+
+  /** Preis je kWh für die Ersparnis: Zahl, Entität oder Netzpreis aus dem Energie-Dashboard. */
+  private _savingsPrice(): number | undefined {
+    const c = this._c;
+    const num = (id?: string) => {
+      const v = Number(id ? this.hass!.states[id]?.state : NaN);
+      return isNaN(v) ? undefined : v;
+    };
+    if (typeof c.savings_price === "number") return c.savings_price;
+    if (c.savings_price) return num(c.savings_price);
+    return this._prefs?.price ? num(this._prefs.price) : this._prefs?.priceNumber;
   }
 
   // --- Quellen -------------------------------------------------------------------
@@ -608,12 +636,27 @@ export class JoyEnergyFlowCard extends LitElement {
     const selfUseToday = pv !== undefined && pv > 0.01 ? Math.max(0, Math.min(100, ((pv - (exp ?? 0)) / pv) * 100)) : undefined;
 
     const pct = (x?: number) => (x === undefined ? "–" : `${de(x)} %`);
-    const stats: Array<{ label: string; value: string; today?: string; tone?: string; entity?: string }> = [];
+    const stats: Array<{ label: string; value: string; today?: string; labels?: [string, string]; tone?: string; entity?: string; title?: string }> = [];
     if (v.autarky !== undefined || autarkyToday !== undefined) {
       stats.push({ label: "Autarkie", value: pct(v.autarky), today: pct(autarkyToday), tone: "good" });
     }
     if (v.hasSolar && (v.selfUse !== undefined || selfUseToday !== undefined)) {
       stats.push({ label: "PV Eigenverbrauch", value: pct(v.selfUse), today: pct(selfUseToday), tone: "solar" });
+    }
+    const price = this._savingsPrice();
+    if (this._c.show_savings && p?.solarEnergy.length && price !== undefined) {
+      const usedToday = pvSelfUsed(t, p);
+      const usedTotal = this._selfUsedTotal;
+      const cur = this._c.currency;
+      const total = usedTotal !== undefined ? usedTotal * price + (this._c.savings_offset ?? 0) : undefined;
+      stats.push({
+        label: "PV Ersparnis",
+        value: fmtMoney(usedToday !== undefined ? usedToday * price : undefined, cur),
+        today: fmtMoney(total, cur),
+        labels: ["heute", "gesamt"],
+        tone: "good",
+        title: `Selbst genutzter PV-Strom (direkt + Speicher) × ${fmtMoney(price, cur)}/kWh\nHeute: ${fmtKWh(usedToday)} · Gesamt: ${fmtKWh(usedTotal)}`,
+      });
     }
     if (p?.gridImport) stats.push({ label: "Bezug heute", value: fmtKWh(imp), entity: p.gridImport });
     if (p?.gridExport) stats.push({ label: "Einspeisung heute", value: fmtKWh(exp), entity: p.gridExport });
@@ -621,12 +664,12 @@ export class JoyEnergyFlowCard extends LitElement {
     if (!stats.length) return nothing;
     return html`<div class="stats">
       ${stats.map(
-        (s) => html`<button class="stat ${s.tone ?? ""}" ?disabled=${!s.entity} @click=${(e: Event) => s.entity && this._moreInfo(e, s.entity)}>
+        (s) => html`<button class="stat ${s.tone ?? ""}" title=${s.title ?? nothing} ?disabled=${!s.entity} @click=${(e: Event) => s.entity && this._moreInfo(e, s.entity)}>
           <span class="stat-label">${s.label}</span>
           ${s.today !== undefined
             ? html`<span class="stat-pair">
-                <span class="stat-value">${s.value}<small>jetzt</small></span>
-                <span class="stat-today">${s.today}<small>heute</small></span>
+                <span class="stat-value">${s.value}<small>${s.labels?.[0] ?? "jetzt"}</small></span>
+                <span class="stat-today">${s.today}<small>${s.labels?.[1] ?? "heute"}</small></span>
               </span>`
             : html`<span class="stat-value">${s.value}</span>`}
         </button>`,

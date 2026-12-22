@@ -216,6 +216,8 @@ Heizen oder Warmwasser erkennt die Karte am Text der Betriebsart (`state`, z. B.
 
 Energiefluss als **Schaubild** im Stil der Wärmepumpen-Schema-Karte: PV oben, Netz links, Haus in der Mitte, Speicher rechts (optional, mit direkter Leitung PV → Speicher), unten die größten Verbraucher, „Weitere“ (Summe der übrigen) und „Nicht erfasst“ (Haus minus alles Gemessene). Leitungen mit Strom leuchten in ihrer Farbe (PV gelb, Bezug rot, Einspeisung grün, Speicher lila, Verbraucher blau) und zeigen mit laufenden Punkten die Richtung. Je mehr Leistung, desto schneller und dicker. Aktive Quellen bekommen einen farbigen Ring; der Ring des Hauses zeigt als Kreisdiagramm, woher der Strom gerade kommt. Darunter Kacheln: Autarkie und PV-Eigenverbrauch (jeweils jetzt und heute), Bezug, Einspeisung und PV heute.
 
+**PV Ersparnis** (heute und gesamt): selbst genutzter PV-Strom, also direkt vom Dach plus aus dem Speicher (PV − Einspeisung − in den Speicher + aus dem Speicher), mal Strompreis. Der Preis kommt aus `savings_price` (Entität oder Zahl), sonst aus dem Netzpreis im Energie-Dashboard. „Gesamt“ rechnet alle Monate der Langzeitstatistik mit dem aktuellen Preis; `savings_offset` addiert einen festen Betrag (z. B. für die Zeit vor der Aufzeichnung). Abschalten mit `show_savings: false`.
+
 Oben rechts schaltet **Live / Heute** das Schaubild zwischen Leistung jetzt und Energie seit Mitternacht (kWh) um; die Kacheln bleiben gleich. In „Heute“ kommen die Werte aus den Tageszählern im Energie-Dashboard (Netz, PV, Speicher, Einzelverbraucher). Farben lassen sich mit `--joy-solar` und `--joy-grid` im Theme anpassen.
 
 Ohne Einstellungen kommt alles aus dem **Energie-Dashboard**:

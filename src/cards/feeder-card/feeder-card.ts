@@ -432,7 +432,7 @@ export class JoyFeederCard extends LitElement {
               const k = i + 1;
               return html`<div class="pt row" style="--cats:${cats.length}">
                 ${this._toggle_(I.timeOn(k), `Fütterungszeit ${(this._s(I.time(k)) ?? "").slice(0, 5)}`)}
-                <input type="time" .value=${live((this._s(I.time(k)) ?? "").slice(0, 5))} @change=${(e: Event) => this._setTime(I.time(k), (e.target as HTMLInputElement).value, k)} aria-label="Zeit ${k}" />
+                <span class="timebox"><input type="time" .value=${live((this._s(I.time(k)) ?? "").slice(0, 5))} @change=${(e: Event) => this._setTime(I.time(k), (e.target as HTMLInputElement).value, k)} aria-label="Zeit ${k}" /></span>
                 ${cats.map((cat) => this._numInput(I.amount(cat.key, k)))}
                 <span class="extras">${cats.map((cat) => this._textInput(I.extra(cat.key, k), cat.name))}</span>
               </div>`;
@@ -496,7 +496,7 @@ export class JoyFeederCard extends LitElement {
     return html`<span class="num">
       <input
         type="number"
-        .value=${live(st.state)}
+        .value=${live(isNaN(Number(st.state)) ? st.state : String(Number(st.state)))}
         min=${a.min ?? nothing}
         max=${a.max ?? nothing}
         step=${a.step ?? nothing}
@@ -1049,6 +1049,27 @@ export class JoyFeederCard extends LitElement {
       .pt .num {
         display: block;
       }
+      /* Android zeichnet Zeitfelder mit eigener Mindestbreite: Hülle begrenzt es auf die Spalte */
+      .timebox {
+        display: block;
+        min-width: 0;
+        overflow: hidden;
+        border-radius: 10px;
+      }
+      .timebox input {
+        display: block;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        /* iPhone (Safari/WebKit): sonst behält das Feld seine eigene Breite */
+        -webkit-appearance: none;
+        appearance: none;
+        text-align: left;
+      }
+      .timebox input::-webkit-date-and-time-value {
+        text-align: left;
+        margin: 0;
+      }
       .pt .num input {
         width: 100%;
       }
@@ -1118,7 +1139,7 @@ export class JoyFeederCard extends LitElement {
         }
         /* Plan je Zeit: je Zeit ein kleiner Block, alle Spalten teilen die volle Breite */
         .pt {
-          grid-template-columns: 42px minmax(0, 1.3fr) repeat(var(--cats), minmax(0, 1fr));
+          grid-template-columns: 42px minmax(0, 1.6fr) repeat(var(--cats), minmax(0, 1fr));
         }
         .pt.row {
           padding: 6px 0;

@@ -51,6 +51,9 @@ export interface HeatPumpCardConfig {
   /** Fertige Effizienz (COP/JAZ) statt aus Wärme/Strom berechnet */
   cop?: string;
 
+  /** Verdichterstarts (Gesamtzähler), z. B. Heizen und Warmwasser getrennt; werden addiert */
+  starts?: EntitySum;
+
   defrost?: string;
   error?: string;
 
@@ -93,6 +96,7 @@ export const ENTITY_KEYS = [
   "energy_total",
   "heat_total",
   "cop",
+  "starts",
   "defrost",
   "error",
 ] as const;

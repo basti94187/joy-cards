@@ -121,6 +121,43 @@ export async function fetchToday(hass: HomeAssistant, ids: string[]): Promise<Re
   return out;
 }
 
+/** Zählerstand jetzt in kWh (rechnet Wh/MWh um). undefined, wenn die Statistik keine Entität mit Zahlenwert ist. */
+export function meterKWh(hass: HomeAssistant, id?: string): number | undefined {
+  const st: HassEntity | undefined = id ? hass.states[id] : undefined;
+  const v = Number(st?.state);
+  if (!st || st.state === "" || isNaN(v)) return undefined;
+  const unit = String(st.attributes.unit_of_measurement ?? "kWh");
+  return unit === "Wh" ? v / 1000 : unit === "MWh" ? v * 1000 : v;
+}
+
+/**
+ * Stand einfacher Zähler (ohne Einheit) um Mitternacht. Quelle sind die Tageswerte der letzten Woche;
+ * gibt es nur Werte von heute, zählt der erste Stand abzüglich seiner Änderung.
+ */
+export async function fetchCounterStart(hass: HomeAssistant, ids: string[]): Promise<Record<string, number>> {
+  if (!ids.length) return {};
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  const start = new Date(midnight);
+  start.setDate(start.getDate() - 7);
+  const res = await hass.callWS<Record<string, Array<{ start: number | string; state?: number | null; change?: number | null }>>>({
+    type: "recorder/statistics_during_period",
+    start_time: start.toISOString(),
+    statistic_ids: ids,
+    period: "day",
+    types: ["state", "change"],
+  });
+  const out: Record<string, number> = {};
+  for (const id of ids) {
+    const rows = (res?.[id] ?? []).filter((r) => typeof r.state === "number");
+    const time = (r: { start: number | string }) => (typeof r.start === "number" ? r.start : Date.parse(r.start));
+    const before = rows.filter((r) => time(r) < midnight.getTime()).pop();
+    if (before) out[id] = before.state!;
+    else if (rows.length) out[id] = rows[0].state! - (rows[0].change ?? 0);
+  }
+  return out;
+}
+
 /** Änderung der Zähler je Monat seit Beginn der Aufzeichnung (kWh), eine Abfrage für alle. */
 export async function fetchMonths(hass: HomeAssistant, ids: string[]): Promise<Map<string, Record<string, number>>> {
   const out = new Map<string, Record<string, number>>();

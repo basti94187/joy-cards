@@ -11,7 +11,7 @@ import { syncFlowDots } from "../../shared/flow-anim";
 import { trackKeyboardFocus } from "../../shared/focus";
 import type { EntityItem } from "../../shared/resolve";
 import { fireEvent, type HomeAssistant } from "../../shared/types";
-import { fetchMonths, fetchToday, fmtKWh, fmtMoney, fmtW, parsePrefs, powerW, pvSelfUsed, sumW, type EnergySources } from "../energy-card/energy-data";
+import { fetchMonths, fetchToday, fmtKWh, fmtMoney, fmtW, meterKWh, parsePrefs, powerW, pvSelfUsed, sumW, type EnergySources } from "../energy-card/energy-data";
 import {
   ENERGY_FLOW_CARD_EDITOR_TAG,
   ENERGY_FLOW_CARD_TAG,
@@ -637,6 +637,18 @@ export class JoyEnergyFlowCard extends LitElement {
 
     const pct = (x?: number) => (x === undefined ? "–" : `${de(x)} %`);
     const stats: Array<{ label: string; value: string; today?: string; labels?: [string, string]; tone?: string; entity?: string; title?: string }> = [];
+    // Netz: heute und darunter der Zählerstand (gesamt)
+    const meter = (label: string, today: number | undefined, id: string, tone: string) => {
+      const total = meterKWh(this.hass!, id);
+      if (total === undefined) stats.push({ label: `${label} heute`, value: fmtKWh(today), entity: id, tone });
+      else {
+        const text = `${de(total, total < 100 ? 1 : 0)} kWh`;
+        stats.push({ label, value: fmtKWh(today), today: text, labels: ["heute", "gesamt"], entity: id, tone, title: `${label} gesamt: Zählerstand ${text}` });
+      }
+    };
+    if (p?.gridImport) meter("Bezug", imp, p.gridImport, "grid");
+    if (p?.gridExport) meter("Einspeisung", exp, p.gridExport, "good");
+    if (p?.solarEnergy.length) stats.push({ label: "PV heute", value: fmtKWh(pv), entity: p.solarEnergy[0], tone: "solar" });
     if (v.autarky !== undefined || autarkyToday !== undefined) {
       stats.push({ label: "Autarkie", value: pct(v.autarky), today: pct(autarkyToday), tone: "good" });
     }
@@ -658,9 +670,6 @@ export class JoyEnergyFlowCard extends LitElement {
         title: `Selbst genutzter PV-Strom (direkt + Speicher) × ${fmtMoney(price, cur)}/kWh\nHeute: ${fmtKWh(usedToday)} · Gesamt: ${fmtKWh(usedTotal)}`,
       });
     }
-    if (p?.gridImport) stats.push({ label: "Bezug heute", value: fmtKWh(imp), entity: p.gridImport });
-    if (p?.gridExport) stats.push({ label: "Einspeisung heute", value: fmtKWh(exp), entity: p.gridExport });
-    if (p?.solarEnergy.length) stats.push({ label: "PV heute", value: fmtKWh(pv), entity: p.solarEnergy[0] });
     if (!stats.length) return nothing;
     return html`<div class="stats">
       ${stats.map(
@@ -707,6 +716,9 @@ export class JoyEnergyFlowCard extends LitElement {
       }
       .stat.solar {
         --_tone: var(--_solar);
+      }
+      .stat.grid {
+        --_tone: var(--_grid);
       }
 
       /* Umschalter Live / Heute oben rechts */

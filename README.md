@@ -170,6 +170,7 @@ heat_today:
 | `energy_total`, `heat_total` | Gesamtzähler (Wh/kWh), auch als Liste; ergibt die Arbeitszahl seit Inbetriebnahme (Gruppe „Gesamt“, in der Effizienz-Kachel „gesamt …“) |
 | `heat_is_ambient` | `true`, wenn die Wärmezähler nur die **Umweltwärme** zählen (z. B. „Ertrag“/Yield bei Vaillant eBUS). Die Karte rechnet dann den Strom dazu: Wärme = Umweltwärme + Strom. Ohne diese Option wäre die Arbeitszahl um 1 zu niedrig. Gilt für heute und gesamt |
 | `cop` | fertiger COP-Sensor statt der berechneten Arbeitszahl |
+| `starts` | Gesamtzähler der Verdichterstarts, auch als Liste (z. B. Heizen und Warmwasser), die addiert wird. Kachel „Takte“ mit heute (Stand jetzt − Stand um Mitternacht, braucht `state_class`) und gesamt |
 | `defrost`, `error` | binary_sensor für Enteisung und Störung |
 | `extra` | weitere Entitäten, auch mit `name` und `icon` |
 | `show_history` / `history_hours` | Verlauf an/aus, Zeitraum (Standard 24 h) |
@@ -199,7 +200,7 @@ heat_is_ambient: true
 
 Dieselbe Wärmepumpe als **Schaubild**: Außengerät mit Außentemperatur, Leistung und Verdichter, Vorlauf (mit Soll) zum Umschaltventil, von dort zur Heizung oder zum Warmwasserspeicher (Temperatur, Soll, Füllfarbe), Rücklauf zurück. Der gerade aktive Kreis ist hervorgehoben und zeigt die Fließrichtung, der Lüfter dreht sich, solange die Wärmepumpe läuft. Darunter: Strom und Wärme heute, Arbeitszahl, COP, Spreizung, Druck, Durchfluss und weitere Werte.
 
-Die Optionen sind dieselben wie bei `joy-heat-pump-card` (ohne Verlauf und Aufklappen). Eine fertige Konfiguration lässt sich also übernehmen, nur `type` ändern:
+Die Optionen sind dieselben wie bei `joy-heat-pump-card` (ohne Verlauf). Eine fertige Konfiguration lässt sich also übernehmen, nur `type` ändern:
 
 ```yaml
 type: custom:joy-heat-pump-schema-card
@@ -210,11 +211,13 @@ hot_water: water_heater.warmwasser
 # … wie oben
 ```
 
+Unter dem Schaubild stehen immer Takte, Arbeitszahl sowie Strom und Wärme heute. Ein Tipp auf die Kopfzeile klappt die übrigen Werte auf (Leistung, Kreislauf, Takte je Zähler, weitere Werte).
+
 Heizen oder Warmwasser erkennt die Karte am Text der Betriebsart (`state`, z. B. „Warmwasser“).
 
 ### `custom:joy-energy-flow-card`
 
-Energiefluss als **Schaubild** im Stil der Wärmepumpen-Schema-Karte: PV oben, Netz links, Haus in der Mitte, Speicher rechts (optional, mit direkter Leitung PV → Speicher), unten die größten Verbraucher, „Weitere“ (Summe der übrigen) und „Nicht erfasst“ (Haus minus alles Gemessene). Leitungen mit Strom leuchten in ihrer Farbe (PV gelb, Bezug rot, Einspeisung grün, Speicher lila, Verbraucher blau) und zeigen mit laufenden Punkten die Richtung. Je mehr Leistung, desto schneller und dicker. Aktive Quellen bekommen einen farbigen Ring; der Ring des Hauses zeigt als Kreisdiagramm, woher der Strom gerade kommt. Darunter Kacheln: Autarkie und PV-Eigenverbrauch (jeweils jetzt und heute), Bezug, Einspeisung und PV heute.
+Energiefluss als **Schaubild** im Stil der Wärmepumpen-Schema-Karte: PV oben, Netz links, Haus in der Mitte, Speicher rechts (optional, mit direkter Leitung PV → Speicher), unten die größten Verbraucher, „Weitere“ (Summe der übrigen) und „Nicht erfasst“ (Haus minus alles Gemessene). Leitungen mit Strom leuchten in ihrer Farbe (PV gelb, Bezug rot, Einspeisung grün, Speicher lila, Verbraucher blau) und zeigen mit laufenden Punkten die Richtung. Je mehr Leistung, desto schneller und dicker. Aktive Quellen bekommen einen farbigen Ring; der Ring des Hauses zeigt als Kreisdiagramm, woher der Strom gerade kommt. Darunter Kacheln: Bezug und Einspeisung (jeweils heute und gesamt = Zählerstand), PV heute, Autarkie und PV-Eigenverbrauch (jeweils jetzt und heute).
 
 **PV Ersparnis** (heute und gesamt): selbst genutzter PV-Strom, also direkt vom Dach plus aus dem Speicher (PV − Einspeisung − in den Speicher + aus dem Speicher), mal Strompreis. Der Preis kommt aus `savings_price` (Entität oder Zahl), sonst aus dem Netzpreis im Energie-Dashboard. „Gesamt“ rechnet alle Monate der Langzeitstatistik mit dem aktuellen Preis; `savings_offset` addiert einen festen Betrag (z. B. für die Zeit vor der Aufzeichnung). Abschalten mit `show_savings: false`.
 

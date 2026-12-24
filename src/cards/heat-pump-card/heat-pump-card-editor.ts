@@ -31,6 +31,7 @@ const LABELS: Record<string, string> = {
   heat_total: "Wärme gesamt",
   heat_is_ambient: "Wärme ist Umweltwärme (Strom dazurechnen)",
   cop: "COP / Arbeitszahl",
+  starts: "Takte (Verdichterstarts)",
   extra: "Weitere Werte",
   show_history: "Verlauf",
   history_hours: "Zeitraum des Verlaufs (Stunden)",
@@ -51,11 +52,12 @@ const HELPERS: Record<string, string> = {
   heat_is_ambient:
     "Einschalten, wenn die Wärmezähler nur die Umweltwärme zählen (z. B. „Ertrag“/Yield bei Vaillant eBUS). Sonst ist die Arbeitszahl um 1 zu niedrig.",
   cop: "Fertiger Wert der Wärmepumpe. Leer = aus Wärme und Strom heute berechnet.",
+  starts: "Gesamtzähler der Verdichterstarts, z. B. Heizen und Warmwasser. Mehrere werden addiert, „heute“ rechnet die Karte selbst.",
   extra: "Erscheinen aufgeklappt als eigene Gruppe.",
   show_history: "Vorlauf, Rücklauf, Außentemperatur und Leistung aus den Langzeitstatistiken.",
 };
 
-const MULTI = new Set(["energy_today", "heat_today", "energy_total", "heat_total", "extra"]);
+const MULTI = new Set(["energy_today", "heat_today", "energy_total", "heat_total", "starts", "extra"]);
 const OPTION_KEYS = ["show_history", "history_hours", "active_threshold", "expanded", "heat_is_ambient"] as const;
 
 const toList = (v: unknown): string[] =>
@@ -102,9 +104,12 @@ export function buildSchema(data: FormData, schemaCard = false): unknown[] {
         {
           type: "expandable",
           flatten: true,
-          title: "Werte unter dem Schaubild",
-          icon: "mdi:format-list-bulleted",
-          schema: [{ name: "extra", selector: { entity: { multiple: true } } }],
+          title: "Details (aufgeklappt)",
+          icon: "mdi:arrow-expand-vertical",
+          schema: [
+            { name: "extra", selector: { entity: { multiple: true } } },
+            { name: "expanded", selector: { boolean: {} } },
+          ],
         },
       ]
     : [
@@ -180,6 +185,7 @@ export function buildSchema(data: FormData, schemaCard = false): unknown[] {
         { name: "heat_total", selector: { entity: { multiple: true, filter: { domain: "sensor", device_class: "energy" } } } },
         { name: "heat_is_ambient", selector: { boolean: {} } },
         { name: "cop", selector: SENSOR() },
+        { name: "starts", selector: { entity: { multiple: true, filter: { domain: "sensor" } } } },
       ],
     },
     ...details,
@@ -201,7 +207,7 @@ export class JoyHeatPumpCardEditor extends HTMLElement {
   private _config?: HeatPumpCardConfig;
   private _hass?: HomeAssistant;
   private _form?: HTMLElement & Record<string, any>;
-  /** Schema-Karte: ohne Verlauf, weitere Werte und Aufklappen */
+  /** Schema-Karte: ohne Verlauf */
   protected schemaCard = false;
 
   set hass(hass: HomeAssistant) {

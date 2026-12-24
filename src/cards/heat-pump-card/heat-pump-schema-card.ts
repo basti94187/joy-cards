@@ -6,7 +6,6 @@ import { customElement } from "lit/decorators.js";
 import { fmtKWh, fmtW } from "../energy-card/energy-data";
 import { JoyHeatPumpCard, fmtNum, toList, type Stat } from "./heat-pump-card";
 import { HEAT_PUMP_SCHEMA_EDITOR_TAG } from "./heat-pump-card-editor";
-import type { HeatPumpCardConfig } from "./heat-pump-card-const";
 
 export const HEAT_PUMP_SCHEMA_CARD_TAG = "joy-heat-pump-schema-card";
 
@@ -30,12 +29,8 @@ export class JoyHeatPumpSchemaCard extends JoyHeatPumpCard {
     return { ...super._c, show_history: false };
   }
 
-  setConfig(config: HeatPumpCardConfig): void {
-    super.setConfig({ ...config, expanded: false });
-  }
-
   getCardSize(): number {
-    return 6;
+    return this._open ? 9 : 7;
   }
 
   static getConfigElement(): HTMLElement {
@@ -52,39 +47,91 @@ export class JoyHeatPumpSchemaCard extends JoyHeatPumpCard {
     const tone = v.error ? "alert" : v.active ? (v.hotWater ? "water" : "warm") : "";
     const icon = v.error ? "mdi:alert-circle-outline" : v.defrost ? "mdi:snowflake-melt" : v.hotWater && v.active ? "mdi:water-boiler" : c.icon;
 
-    // Werte unter dem Schaubild
-    const stats: Stat[] = [];
-    if (v.heatPower !== undefined) {
-      stats.push({ label: v.heatPowerCalc ? "Wärmeleistung (ber.)" : "Wärmeleistung", value: fmtW(v.heatPower), entity: c.heat_power, tone: "warm" });
+    // Immer sichtbar: Takte, Arbeitszahl, Strom und Wärme heute
+    const main: Stat[] = [];
+    if (v.starts) {
+      main.push({
+        label: "Takte",
+        value: fmtNum(v.starts.today, "", 0),
+        unit: "heute",
+        second: { value: fmtNum(v.starts.total, "", 0), unit: "gesamt" },
+        entity: v.starts.parts[0].entity,
+      });
     }
-    if (v.copNow !== undefined) stats.push({ label: "COP jetzt", value: fmtNum(v.copNow, "", 1), tone: "good" });
-    if (c.energy_today) stats.push({ label: "Strom heute", value: fmtKWh(v.energy), entity: toList(c.energy_today)[0] });
-    if (c.heat_today) stats.push({ label: "Wärme heute", value: fmtKWh(v.heat), entity: toList(c.heat_today)[0] });
-    if (v.workRatio !== undefined) stats.push({ label: "Arbeitszahl heute", value: fmtNum(v.workRatio, "", 2), tone: "good" });
-    if (v.workRatioTotal !== undefined) stats.push({ label: "Arbeitszahl gesamt", value: fmtNum(v.workRatioTotal, "", 2), tone: "good" });
-    if (c.cop) stats.push({ label: "COP", value: fmtNum(v.cop, "", 1), entity: c.cop, tone: "good" });
-    if (v.flow !== undefined && v.ret !== undefined) stats.push({ label: "Spreizung", value: fmtNum(v.flow - v.ret, "K", 1) });
-    if (c.pressure) stats.push({ label: "Druck", value: fmtNum(this._num(c.pressure), this._unit(c.pressure), 1), entity: c.pressure });
-    if (c.flow_rate) stats.push({ label: "Durchfluss", value: this._value(c.flow_rate), entity: c.flow_rate });
-    for (const x of c.extra ?? []) {
-      const id = typeof x === "string" ? x : x.entity;
-      const name = typeof x === "string" ? undefined : x.name;
-      stats.push({ label: name ?? this.hass.states[id]?.attributes.friendly_name ?? id, value: this._value(id), entity: id });
+    if (v.workRatio !== undefined || v.workRatioTotal !== undefined) {
+      const total = v.workRatioTotal !== undefined ? { value: fmtNum(v.workRatioTotal, "", 2), unit: "gesamt" } : undefined;
+      main.push(
+        v.workRatio !== undefined
+          ? { label: "Arbeitszahl", value: fmtNum(v.workRatio, "", 2), unit: "heute", second: total, tone: "good" }
+          : { label: "Arbeitszahl", ...total!, tone: "good" },
+      );
+    }
+    if (c.energy_today || c.heat_today) {
+      const heat = c.heat_today ? { value: fmtKWh(v.heat), unit: "Wärme" } : undefined;
+      main.push(
+        c.energy_today
+          ? { label: "Heute", value: fmtKWh(v.energy), unit: "Strom", second: heat, entity: toList(c.energy_today)[0] }
+          : { label: "Heute", ...heat!, entity: toList(c.heat_today)[0] },
+      );
     }
 
+    // Aufklappbar
+    const power: Stat[] = [];
+    if (v.heatPower !== undefined) {
+      power.push({ label: v.heatPowerCalc ? "Wärmeleistung (ber.)" : "Wärmeleistung", value: fmtW(v.heatPower), entity: c.heat_power, tone: "warm" });
+    }
+    if (v.copNow !== undefined) power.push({ label: "COP jetzt", value: fmtNum(v.copNow, "", 1), tone: "good" });
+    if (c.cop) power.push({ label: "COP", value: fmtNum(v.cop, "", 1), entity: c.cop, tone: "good" });
+    const circuit: Stat[] = [];
+    if (v.flow !== undefined && v.ret !== undefined) circuit.push({ label: "Spreizung", value: fmtNum(v.flow - v.ret, "K", 1) });
+    if (c.flow_rate) circuit.push({ label: "Durchfluss", value: this._value(c.flow_rate), entity: c.flow_rate });
+    if (c.pressure) circuit.push({ label: "Druck", value: fmtNum(this._num(c.pressure), this._unit(c.pressure), 1), entity: c.pressure });
+    const extra: Stat[] = (c.extra ?? []).map((x) => {
+      const id = typeof x === "string" ? x : x.entity;
+      const name = typeof x === "string" ? undefined : x.name;
+      return { label: name ?? this.hass!.states[id]?.attributes.friendly_name ?? id, value: this._value(id), entity: id };
+    });
+    const starts = this._startStats(v);
+    const groups: Array<[string, Stat[]]> = [
+      ["Leistung", power],
+      ["Kreislauf", circuit],
+      ["Takte", starts.length > 1 ? starts : []],
+      ["Weitere Werte", extra],
+    ];
+    const foldable = groups.some(([, stats]) => stats.length);
+    const open = foldable && this._open;
+
+    const head = html`
+      <div class="head-icon ${tone}"><ha-icon .icon=${icon}></ha-icon></div>
+      <div class="title">
+        <div class="name">${c.name}</div>
+        <div class="sub">${sub}</div>
+      </div>
+      ${v.defrost && !v.error ? html`<ha-icon class="badge" icon="mdi:snowflake" title="Enteisung aktiv"></ha-icon>` : nothing}
+      ${v.error ? html`<ha-icon class="badge alert" icon="mdi:alert" title="Störung"></ha-icon>` : nothing}
+    `;
+
     return html`
-      <ha-card>
-        <div class="head static">
-          <div class="head-icon ${tone}"><ha-icon .icon=${icon}></ha-icon></div>
-          <div class="title">
-            <div class="name">${c.name}</div>
-            <div class="sub">${sub}</div>
-          </div>
-          ${v.defrost && !v.error ? html`<ha-icon class="badge" icon="mdi:snowflake" title="Enteisung aktiv"></ha-icon>` : nothing}
-          ${v.error ? html`<ha-icon class="badge alert" icon="mdi:alert" title="Störung"></ha-icon>` : nothing}
-        </div>
+      <ha-card class=${open ? "open" : ""}>
+        ${foldable
+          ? html`<div
+              class="head"
+              role="button"
+              tabindex="0"
+              aria-expanded=${open ? "true" : "false"}
+              @click=${this._toggleOpen}
+              @keydown=${this._headKey}
+            >
+              ${head}<ha-icon class="chevron" icon="mdi:chevron-down"></ha-icon>
+            </div>`
+          : html`<div class="head static">${head}</div>`}
         <div class="schema">${this._renderSchema(v)}</div>
-        ${stats.length ? html`<div class="schema-stats">${this._group("", stats)}</div>` : nothing}
+        ${main.length ? html`<div class="schema-stats">${this._group("", main)}</div>` : nothing}
+        ${foldable
+          ? html`<div class="body" ?inert=${!open}>
+              <div class="body-inner">${groups.map(([label, stats]) => this._group(label, stats))}</div>
+            </div>`
+          : nothing}
       </ha-card>
     `;
   }
@@ -217,6 +264,17 @@ export class JoyHeatPumpSchemaCard extends JoyHeatPumpCard {
       }
       .schema-stats {
         padding: 4px 14px 14px;
+      }
+      .schema-stats .label {
+        display: none;
+      }
+      /* Kacheln füllen jede Zeile ganz aus, auch bei ungerader Anzahl */
+      .stats {
+        display: flex;
+        flex-wrap: wrap;
+      }
+      .stat {
+        flex: 1 1 130px;
       }
       text {
         fill: var(--_text);

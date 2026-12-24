@@ -236,6 +236,8 @@
     st("sensor.wp_durchfluss", "991", { unit_of_measurement: "l/h" }),
     st("sensor.wp_strom_heute", "5643.02", { device_class: "energy", unit_of_measurement: "Wh" }),
     st("sensor.wp_waerme_heizen_heute", "19.4", { device_class: "energy", unit_of_measurement: "kWh" }),
+    st("sensor.demo_compressor_starts_hc", "31", { state_class: "total_increasing", friendly_name: "Kompressor Starts (Heizen)" }),
+    st("sensor.demo_compressor_starts_dhw", "1", { state_class: "total_increasing", friendly_name: "Kompressor Starts (WW)" }),
     st("sensor.wp_waerme_ww_heute", "2.2", { device_class: "energy", unit_of_measurement: "kWh" }),
     st("sensor.wp_cop_monat", "3.4", { friendly_name: "COP Heizen Monat" }),
     // Wie Vaillant eBUS: „Ertrag“ = Umweltwärme, Strom getrennt nach Heizen/Warmwasser
@@ -301,6 +303,10 @@
         rows.push({ start: d.getTime(), change: isToday ? 86 : Math.round(140 + (wkend ? 90 : 0) + 40 * Math.sin(d.getDate())) });
       }
       return { "sensor.wasserzaehler": rows };
+    }
+    if (msg.type === "recorder/statistics_during_period" && msg.period === "day" && msg.statistic_ids.includes("sensor.demo_compressor_starts_hc")) {
+      const y = Date.now() - 86400000;
+      return { "sensor.demo_compressor_starts_hc": [{ start: y, state: 28, change: 0 }], "sensor.demo_compressor_starts_dhw": [{ start: y, state: 1, change: 0 }] };
     }
     if (msg.type === "recorder/statistics_during_period" && msg.period === "month") {
       // 18 Monate PV, Einspeisung, Speicher (Sommer mehr)
@@ -437,6 +443,7 @@
       flow: "sensor.wp_vorlauf", return: "sensor.wp_ruecklauf", hot_water: "water_heater.wp_warmwasser",
       energy_today: ["sensor.wp_strom_heizen_heute", "sensor.wp_strom_ww_heute"],
       heat_today: ["sensor.wp_ertrag_heizen_heute", "sensor.wp_ertrag_ww_heute"],
+      starts: ["sensor.demo_compressor_starts_hc", "sensor.demo_compressor_starts_dhw"],
       energy_total: ["sensor.wp_strom_heizen_gesamt", "sensor.wp_strom_ww_gesamt"],
       heat_total: ["sensor.wp_ertrag_heizen_gesamt", "sensor.wp_ertrag_ww_gesamt"],
       heat_is_ambient: true,

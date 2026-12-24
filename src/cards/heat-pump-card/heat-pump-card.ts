@@ -5,7 +5,7 @@ import { joyBaseStyles } from "../../shared/theme";
 import { trackKeyboardFocus } from "../../shared/focus";
 import { fireEvent, type HassEntity, type HomeAssistant } from "../../shared/types";
 import type { EntityItem } from "../../shared/resolve";
-import { fetchHistory, fmtKWh, fmtW, powerW, type Point } from "../energy-card/energy-data";
+import { fetchCounterStart, fetchHistory, fmtKWh, fmtW, powerW, type Point } from "../energy-card/energy-data";
 import {
   ENTITY_KEYS,
   HEAT_PUMP_CARD_EDITOR_TAG,
@@ -41,15 +41,29 @@ export interface Stat {
   entity?: string;
   icon?: string;
   tone?: string;
+  /** Beschriftung klein hinter dem Wert, z. B. „heute“ */
+  unit?: string;
+  /** Zweiter Wert darunter, z. B. „gesamt“ */
+  second?: { value: string; unit: string };
+}
+
+export interface Starts {
+  /** Seit Mitternacht; undefined, solange der Stand von Mitternacht unbekannt ist */
+  today?: number;
+  total: number;
+  /** Je Zähler (Heizen, Warmwasser) */
+  parts: Array<{ label: string; value: number; entity: string }>;
 }
 
 @customElement(HEAT_PUMP_CARD_TAG)
 export class JoyHeatPumpCard extends LitElement {
   @property({ attribute: false }) hass?: HomeAssistant;
   @state() protected _config?: HeatPumpCardConfig;
-  @state() private _open = false;
+  @state() protected _open = false;
   @state() private _history: Record<string, Point[]> = {};
   @state() private _historyLoaded = false;
+  /** Stand der Takt-Zähler um Mitternacht */
+  @state() private _startsBase: Record<string, number> = {};
 
   protected _timer?: number;
   protected _started = false;
@@ -114,7 +128,16 @@ export class JoyHeatPumpCard extends LitElement {
   }
 
   protected async _refresh(): Promise<void> {
-    if (!this.hass || !this._c.show_history) return;
+    if (!this.hass) return;
+    const starts = toList(this._c.starts);
+    if (starts.length) {
+      try {
+        this._startsBase = await fetchCounterStart(this.hass, starts);
+      } catch (e) {
+        console.warn("joy-heat-pump-card:", e);
+      }
+    }
+    if (!this._c.show_history) return;
     try {
       this._history = await fetchHistory(this.hass, this._historyIds(), this._c.history_hours, {
         temperature: "°C",
@@ -189,6 +212,28 @@ export class JoyHeatPumpCard extends LitElement {
     return this.hass!.formatEntityState?.(st) ?? st.state;
   }
 
+  /** Takte: heute = Zählerstand jetzt − Stand um Mitternacht. */
+  protected _starts(): Starts | undefined {
+    const parts = toList(this._c.starts).flatMap((id) => {
+      const value = this._num(id);
+      if (value === undefined) return [];
+      const name = String(this._st(id)?.attributes.friendly_name ?? id);
+      const text = `${id} ${name}`;
+      const label = /_dhw|\bww\b/i.test(text) || HOT_WATER.test(text) ? "Warmwasser" : /_hc\b|heiz|heating/i.test(text) ? "Heizen" : name;
+      return [{ label, value, entity: id }];
+    });
+    if (!parts.length) return undefined;
+    const known = parts.every((p) => this._startsBase[p.entity] !== undefined);
+    return {
+      total: parts.reduce((s, p) => s + p.value, 0),
+      // Zähler zurückgesetzt (kleiner als um Mitternacht): ab null zählen
+      today: known
+        ? parts.reduce((s, p) => s + (p.value >= this._startsBase[p.entity] ? p.value - this._startsBase[p.entity] : p.value), 0)
+        : undefined,
+      parts,
+    };
+  }
+
   protected _values() {
     const c = this._c;
     const power = powerW(this.hass!, c.power);
@@ -226,6 +271,7 @@ export class JoyHeatPumpCard extends LitElement {
       cop,
       flow,
       ret,
+      starts: this._starts(),
     };
   }
 
@@ -330,6 +376,11 @@ export class JoyHeatPumpCard extends LitElement {
         ),
       );
     }
+    if (v.starts) {
+      tiles.push(
+        this._tile("Takte", "mdi:restart", fmtNum(v.starts.today, "", 0), `heute · gesamt ${fmtNum(v.starts.total, "", 0)}`, "", v.starts.parts[0].entity),
+      );
+    }
 
     return html`
       <ha-card class=${classMap({ open })}>
@@ -376,11 +427,17 @@ export class JoyHeatPumpCard extends LitElement {
         ${stats.map(
           (s) => html`<button class="stat ${s.tone ?? ""}" ?disabled=${!s.entity} @click=${(e: Event) => s.entity && this._moreInfo(e, s.entity)}>
             <span class="stat-label">${s.icon ? html`<ha-icon .icon=${s.icon}></ha-icon>` : nothing}${s.label}</span>
-            <span class="stat-value">${s.value}</span>
+            <span class="stat-value">${s.value}${s.unit ? html`<small>${s.unit}</small>` : nothing}</span>
+            ${s.second ? html`<span class="stat-second">${s.second.value}<small>${s.second.unit}</small></span>` : nothing}
           </button>`,
         )}
       </div>
     </div>`;
+  }
+
+  /** Takte für die Details: gesamt, bei mehreren Zählern je Zähler. */
+  protected _startStats(v: ReturnType<JoyHeatPumpCard["_values"]>): Stat[] {
+    return (v.starts?.parts ?? []).map((p) => ({ label: p.label, value: fmtNum(p.value, "", 0), unit: "gesamt", entity: p.entity }));
   }
 
   protected _renderDetails(v: ReturnType<JoyHeatPumpCard["_values"]>): TemplateResult {
@@ -427,6 +484,7 @@ export class JoyHeatPumpCard extends LitElement {
     if (c.heat_total) gesamt.push({ label: "Wärme", value: fmtKWh(v.heatTotal), entity: toList(c.heat_total)[0] });
     if (v.workRatioTotal !== undefined) gesamt.push({ label: "Arbeitszahl", value: fmtNum(v.workRatioTotal, "", 2), tone: "good" });
     parts.push(this._group("Gesamt", gesamt));
+    parts.push(this._group("Takte", this._startStats(v)));
 
     if (c.show_history && this._historyIds().length) parts.push(this._renderHistory());
 
@@ -661,6 +719,20 @@ export class JoyHeatPumpCard extends LitElement {
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+      .stat-value small,
+      .stat-second small {
+        font-size: 11px;
+        font-weight: 400;
+        color: var(--_text-2);
+        margin-left: 3px;
+      }
+      .stat-second {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--_text-2);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
       }
 
       /* Verlauf */
